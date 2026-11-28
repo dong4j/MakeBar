@@ -2,6 +2,24 @@ import SwiftUI
 
 /// 面板的实色配色，避免菜单栏窗口的材质透出后方内容。
 enum PanelPalette {
+    static func selection(for scheme: ColorScheme) -> Color {
+        Color.accentColor.opacity(scheme == .dark ? 0.24 : 0.12)
+    }
+
+    static func activity(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.45, green: 0.85, blue: 0.70)
+            : Color(red: 0.04, green: 0.43, blue: 0.29)
+    }
+
+    static func warning(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.77, blue: 0.40)
+            : Color(red: 0.63, green: 0.34, blue: 0.04)
+    }
+
+    static func surface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.045) : Color.white.opacity(0.85)
+    }
+
     /// 背板保持不透明，遮住菜单栏窗口自带的材质。
     static func background(for scheme: ColorScheme) -> Color {
         scheme == .dark
