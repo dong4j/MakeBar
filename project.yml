@@ -1,0 +1,36 @@
+# XcodeGen 工程定义。Swift 源文件放在 MakeBar/ 下。
+name: MakeBar
+
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: zh-Hans
+
+targets:
+  MakeBar:
+    type: application
+    platform: macOS
+    sources: [MakeBar]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dong4j.makebar
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+        SWIFT_VERSION: "6.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+
+schemes:
+  MakeBar:
+    build:
+      targets:
+        MakeBar: all
+    run:
+      config: Debug
