@@ -11,10 +11,10 @@ struct RunLogView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var followsOutput = true
 
-    private static let headerHeight: CGFloat = 34
+    private static let headerHeight: CGFloat = 38
 
     static func height(isExpanded: Bool) -> CGFloat {
-        isExpanded ? 160 : headerHeight
+        isExpanded ? 200 : headerHeight
     }
 
     var body: some View {
@@ -38,7 +38,7 @@ struct RunLogView: View {
                     if let run {
                         Text(verbatim: run.phase.label)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(run.phase == .stopping ? PanelPalette.warning(for: colorScheme) : run.phase.isActive ? PanelPalette.activity(for: colorScheme) : Color.secondary)
                             .fixedSize()
                     }
                 }
@@ -66,6 +66,7 @@ struct RunLogView: View {
             }
         }
         .controlSize(.small)
+        .background(PanelPalette.toolbar(for: colorScheme))
     }
 
     private var placeholder: String {
@@ -81,6 +82,7 @@ struct RunLogView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: log.isEmpty ? placeholder : log)
                         .font(.system(.caption, design: .monospaced))
+                        .lineSpacing(3)
                         .foregroundStyle(logTextColor(isPlaceholder: log.isEmpty))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
