@@ -51,15 +51,17 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
 
         let sourceFrame = popover.contentViewController?.view.window?.frame
-        let size = MenuPanel.contentSize(for: model)
+        let size = MenuPanel.contentSize(for: model, isPinned: true)
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .resizable, .utilityWindow],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         panel.title = "MakeBar"
         panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -68,8 +70,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.contentViewController = makeContent(isPinned: true)
         panel.setContentSize(size)
 
-        if let sourceFrame {
-            panel.setFrameTopLeftPoint(NSPoint(x: sourceFrame.minX, y: sourceFrame.maxY))
+        if let sourceFrame, let screen = statusItem.button?.window?.screen {
+            var frame = panel.frame
+            frame.origin = NSPoint(x: sourceFrame.minX, y: sourceFrame.maxY - frame.height)
+            panel.setFrame(panel.constrainFrameRect(frame, to: screen), display: false)
         } else {
             panel.center()
         }

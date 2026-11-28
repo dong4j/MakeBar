@@ -17,9 +17,25 @@ nonisolated enum MakeProjectNode: Identifiable {
         }
     }
 
-    var children: [Self]? {
-        guard case let .directory(_, children) = self else { return nil }
-        return children
+    /// 保留实际深度，使目录行和文件行共用同一个缩进基准。
+    struct Row: Identifiable {
+        let node: MakeProjectNode
+        let depth: Int
+        var id: ID { node.id }
+    }
+
+    static func visibleRows(in nodes: [Self], collapsed: Set<URL>) -> [Row] {
+        var rows: [Row] = []
+        func visit(_ siblings: [Self], depth: Int) {
+            for node in siblings {
+                rows.append(Row(node: node, depth: depth))
+                if case let .directory(url, children) = node, !collapsed.contains(url) {
+                    visit(children, depth: depth + 1)
+                }
+            }
+        }
+        visit(nodes, depth: 0)
+        return rows
     }
 
     /// 重叠的导入目录归到最外层，兼顾子目录层级和跨导入去重。

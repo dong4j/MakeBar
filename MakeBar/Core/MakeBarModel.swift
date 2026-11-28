@@ -28,6 +28,8 @@ final class MakeBarModel {
     private(set) var projects: [MakeProject]
     private(set) var selection: Selection?
     private(set) var loadError: String?
+    /// 弹层与固定窗口共享折叠状态，切换窗口时保留正在浏览的树枝。
+    var collapsedDirectories: Set<URL> = []
 
     var isLogExpanded: Bool {
         didSet { defaults.set(isLogExpanded, forKey: Self.logExpandedKey) }
@@ -57,6 +59,24 @@ final class MakeBarModel {
 
     var projectTree: [MakeProjectNode] {
         MakeProjectNode.tree(projects: projects, directories: importedDirectories)
+    }
+
+    var filesPerDirectory: [URL: Int] {
+        Dictionary(projects.map { ($0.directoryURL, 1) }, uniquingKeysWith: +)
+    }
+
+    var starredTargetCount: Int {
+        starredTargetNames.values.reduce(0) { $0 + $1.count }
+    }
+
+    /// 从侧栏中最外层的导入目录开始显示路径，独立文件沿用本地目录路径。
+    func directoryTrail(for project: MakeProject) -> String {
+        let components = project.directoryURL.pathComponents
+        let roots = importedDirectories.map(\.pathComponents).filter { components.starts(with: $0) }
+        guard let root = roots.min(by: { $0.count < $1.count }) else {
+            return (project.directoryURL.path as NSString).abbreviatingWithTildeInPath
+        }
+        return components.dropFirst(max(root.count - 1, 0)).joined(separator: " / ")
     }
 
     var selectedProject: MakeProject? {

@@ -76,14 +76,14 @@ struct MakeProjectIcon: View {
         let images: [Entry]
     }
 
-    /// 优先读取适合 16 点 Retina 侧栏的位图，避免为小图标解码大尺寸资源。
+    /// 64 像素可同时覆盖 Retina 侧栏和项目标题，避免放大 16 点的小图。
     private static func catalogIcon(in directory: URL) -> NSImage? {
         let manifestURL = directory.appendingPathComponent("Contents.json")
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(IconManifest.self, from: data) else { return nil }
 
         let entries = manifest.images.filter { $0.idiom == "mac" || $0.idiom == "universal" }
-        let preferred = entries.filter { $0.size == "16x16" && $0.scale == "2x" }
+        let preferred = entries.filter { $0.size == "32x32" && $0.scale == "2x" }
         return (preferred + entries).lazy.compactMap {
             $0.filename.flatMap { NSImage(contentsOf: directory.appendingPathComponent($0)) }
         }.first

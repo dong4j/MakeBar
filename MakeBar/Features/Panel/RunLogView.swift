@@ -11,10 +11,10 @@ struct RunLogView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var followsOutput = true
 
-    private static let headerHeight: CGFloat = 34
+    private static let headerHeight: CGFloat = 40
 
     static func height(isExpanded: Bool) -> CGFloat {
-        isExpanded ? 160 : headerHeight
+        isExpanded ? headerHeight + 126 : headerHeight
     }
 
     var body: some View {
@@ -31,16 +31,15 @@ struct RunLogView: View {
     private var header: some View {
         HStack(spacing: 0) {
             Button(action: onToggle) {
-                HStack(spacing: 6) {
+                HStack(spacing: 9) {
                     Label("日志", systemImage: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .fixedSize()
-                    if let run {
-                        Text(verbatim: run.phase.label)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                    }
+                    Circle().fill(statusColor).frame(width: 7, height: 7).accessibilityHidden(true)
+                    Text(verbatim: run?.phase.label ?? "就绪")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: Self.headerHeight)
@@ -66,6 +65,16 @@ struct RunLogView: View {
             }
         }
         .controlSize(.small)
+        .background(PanelPalette.toolbar(for: colorScheme))
+    }
+
+    private var statusColor: Color {
+        switch run?.phase {
+        case .running: .blue
+        case .stopping, .stopped: .orange
+        case .failed: .red
+        case .succeeded, nil: .green
+        }
     }
 
     private var placeholder: String {

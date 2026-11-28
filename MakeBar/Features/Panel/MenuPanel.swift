@@ -13,7 +13,7 @@ struct MenuPanel: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isImporting = false
 
-    private static let sidebarWidth: CGFloat = 112
+    private static let sidebarWidth: CGFloat = 232
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,6 +40,8 @@ struct MenuPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(PanelPalette.background(for: colorScheme))
+        .ignoresSafeArea(.container, edges: isPinned ? .top : [])
+        .tint(PanelPalette.accent(for: colorScheme))
         .onChange(of: model.projects.isEmpty) { _, isEmpty in
             onLogAvailabilityChange(!isEmpty)
         }
@@ -49,28 +51,23 @@ struct MenuPanel: View {
     @ViewBuilder
     private var projectAndTargetLists: some View {
         if isPinned {
-            HSplitView {
-                ProjectSidebar(model: model).frame(minWidth: 96, idealWidth: Self.sidebarWidth)
-                TargetListView(model: model)
-                    .frame(minWidth: 244)
-                    .layoutPriority(1)
-            }
+            PinnedProjectSplit(model: model, initialSidebarWidth: Self.sidebarWidth)
         } else {
             HStack(spacing: 0) {
-                ProjectSidebar(model: model).frame(width: Self.sidebarWidth)
+                ProjectSidebar(model: model, isPinned: false).frame(width: Self.sidebarWidth)
                 Divider()
-                TargetListView(model: model)
+                TargetListView(model: model, isPinned: false)
             }
         }
     }
 
-    static func contentSize(for model: MakeBarModel) -> CGSize {
-        let upperHeight: CGFloat = model.projects.isEmpty ? 260 : 240
-        return CGSize(width: 420, height: upperHeight + visibleLogHeight(for: model))
+    static func contentSize(for model: MakeBarModel, isPinned: Bool = false) -> CGSize {
+        let upperHeight: CGFloat = 360
+        return CGSize(width: isPinned ? 690 : 652, height: upperHeight + visibleLogHeight(for: model))
     }
 
     static func minimumContentSize(for model: MakeBarModel) -> CGSize {
-        CGSize(width: 380, height: 186 + visibleLogHeight(for: model))
+        CGSize(width: 450, height: 224 + visibleLogHeight(for: model))
     }
 
     private static func visibleLogHeight(for model: MakeBarModel) -> CGFloat {
@@ -79,26 +76,32 @@ struct MenuPanel: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Label {
-                Text("MakeBar")
+                Text("MakeBar").font(.title3.weight(.bold))
             } icon: {
-                Image(decorative: "MenuBarIcon")
+                Text(verbatim: "M")
+                    .font(.system(size: 14, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 5))
             }
-            .font(.headline)
             .accessibilityAddTraits(.isHeader)
+            if !isPinned {
+                Text("构建 · 运行 · 管理 Makefile")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             Spacer()
-            Button("添加 Makefile 或目录", systemImage: "plus", action: showMakefilePicker)
-                .labelStyle(.iconOnly)
-                .help("添加 Makefile 或目录")
+            toolbarButton("添加 Makefile 或目录", symbol: "plus", action: showMakefilePicker)
                 .disabled(isImporting)
-            Button(
+            toolbarButton(
                 isPinned ? "取消固定" : "固定到桌面",
-                systemImage: isPinned ? "pin.fill" : "pin",
+                symbol: isPinned ? "pin.fill" : "pin",
+                emphasized: isPinned,
                 action: onTogglePin
             )
-            .labelStyle(.iconOnly)
-            .help(isPinned ? "取消固定" : "固定到桌面")
             themeButton
             Menu {
                 Button("刷新 Target", systemImage: "arrow.clockwise", action: model.reloadTargets)
@@ -116,19 +119,32 @@ struct MenuPanel: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
         }
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.leading, isPinned ? 76 : 16)
+        .padding(.trailing, 13)
+        .frame(height: 43)
         .background(PanelPalette.toolbar(for: colorScheme))
     }
 
     private var themeButton: some View {
         let isDark = model.prefersDarkAppearance ?? (colorScheme == .dark)
         let title = isDark ? "切换到浅色" : "切换到深色"
-        return Button(title, systemImage: isDark ? "sun.max" : "moon") {
+        return toolbarButton(title, symbol: isDark ? "sun.max" : "moon") {
             onSetDarkAppearance(!isDark)
         }
-        .labelStyle(.iconOnly)
+    }
+
+    private func toolbarButton(_ title: String, symbol: String, emphasized: Bool = false, action: @escaping () -> Void) -> some View {
+        let accent = PanelPalette.accent(for: colorScheme)
+        return Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(emphasized ? accent : Color.primary)
+                .frame(width: 33, height: 25)
+                .background(emphasized ? accent.opacity(0.17) : .primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .help(title)
     }
 
