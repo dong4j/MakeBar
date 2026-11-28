@@ -13,22 +13,19 @@ struct MenuPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
+    private static let sidebarWidth: CGFloat = 112
+
     var body: some View {
         VStack(spacing: 0) {
             toolbar
             Divider()
-            if let project = model.selectedProject {
-                HStack(spacing: 0) {
-                    projectList
-                        .frame(width: 112)
-                    Divider()
-                    TargetListView(project: project, model: model)
-                }
-                .frame(maxHeight: .infinity)
+            if !model.projects.isEmpty {
+                projectAndTargetLists
+                    .frame(maxHeight: .infinity)
                 Divider()
                 RunLogView(
                     run: model.selectedRun,
-                    targetName: model.selectedTargetName,
+                    targetName: model.selectedTargetID?.name,
                     isExpanded: model.isLogExpanded,
                     onToggle: onToggleLog
                 )
@@ -43,13 +40,32 @@ struct MenuPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(PanelPalette.background(for: colorScheme))
-        .onChange(of: model.selectedProject != nil) { _, hasProject in
-            onLogAvailabilityChange(hasProject)
+        .onChange(of: model.projects.isEmpty) { _, isEmpty in
+            onLogAvailabilityChange(!isEmpty)
+        }
+    }
+
+    /// 固定窗口使用系统分隔线，给右侧搜索框和操作按钮留出空间。
+    @ViewBuilder
+    private var projectAndTargetLists: some View {
+        if isPinned {
+            HSplitView {
+                sidebar.frame(minWidth: 96, idealWidth: Self.sidebarWidth)
+                TargetListView(model: model)
+                    .frame(minWidth: 244)
+                    .layoutPriority(1)
+            }
+        } else {
+            HStack(spacing: 0) {
+                sidebar.frame(width: Self.sidebarWidth)
+                Divider()
+                TargetListView(model: model)
+            }
         }
     }
 
     static func contentSize(for model: MakeBarModel) -> CGSize {
-        let upperHeight: CGFloat = model.selectedProject == nil ? 260 : 240
+        let upperHeight: CGFloat = model.projects.isEmpty ? 260 : 240
         return CGSize(width: 420, height: upperHeight + visibleLogHeight(for: model))
     }
 
@@ -58,7 +74,7 @@ struct MenuPanel: View {
     }
 
     private static func visibleLogHeight(for model: MakeBarModel) -> CGFloat {
-        guard model.selectedProject != nil else { return 0 }
+        guard !model.projects.isEmpty else { return 0 }
         return RunLogView.height(isExpanded: model.isLogExpanded)
     }
 
@@ -73,6 +89,8 @@ struct MenuPanel: View {
             .accessibilityAddTraits(.isHeader)
             Spacer()
             Button("添加 Makefile", systemImage: "plus", action: showMakefilePicker)
+                .labelStyle(.iconOnly)
+                .help("添加 Makefile")
             Button(
                 isPinned ? "取消固定" : "固定到桌面",
                 systemImage: isPinned ? "pin.fill" : "pin",
@@ -83,7 +101,7 @@ struct MenuPanel: View {
             themeButton
             Menu {
                 Button("刷新 Target", systemImage: "arrow.clockwise", action: model.reloadTargets)
-                    .disabled(model.selectedProject == nil)
+                    .disabled(model.selection == nil)
                 Button("移除项目", systemImage: "minus.circle", action: model.removeSelectedProject)
                     .disabled(!model.canRemoveSelectedProject)
                 Divider()
@@ -113,8 +131,9 @@ struct MenuPanel: View {
         .help(title)
     }
 
-    private var projectList: some View {
+    private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
+            starredRow
             Text("项目")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -130,17 +149,27 @@ struct MenuPanel: View {
             }
         }
         .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(PanelPalette.sidebar(for: colorScheme))
     }
 
-    private func projectRow(_ project: MakeProject) -> some View {
-        let selected = project.id == model.selectedProjectID
-        let runningCount = model.activeRunCount(in: project)
-        return Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
-                model.selectProject(project)
+    private var starredRow: some View {
+        let selected = model.selection == .starred
+        return sidebarRow(selected: selected, action: model.selectStarredTargets) {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "star.fill" : "star")
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
+                Text("星标")
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
             }
-        } label: {
+        }
+    }
+
+    private func projectRow(_ project: MakeProject) -> some View {
+        let selected = model.selection == .project(project.id)
+        let runningCount = model.activeRunCount(in: project)
+        return sidebarRow(selected: selected, action: { model.selectProject(project) }) {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
                     .foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -163,17 +192,30 @@ struct MenuPanel: View {
                         .accessibilityLabel("\(runningCount) 个运行中的任务")
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                selected ? Color.accentColor.opacity(0.14) : .clear,
-                in: RoundedRectangle(cornerRadius: 7)
-            )
-            .contentShape(Rectangle())
+        }
+        .help(project.displayPath)
+    }
+
+    private func sidebarRow<Content: View>(
+        selected: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15), action)
+        } label: {
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                    selected ? Color.accentColor.opacity(0.14) : .clear,
+                    in: RoundedRectangle(cornerRadius: 7)
+                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(project.displayPath)
     }
 
     /// 系统选取器接受无扩展名的 Makefile 和自定义文件名。

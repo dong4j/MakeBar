@@ -12,12 +12,13 @@ MakeBar is a native macOS menu bar app for running Makefile targets across perso
 
 Makefiles are the shared entry point for many of my projects — Starcat, Hexo, Lane, and smaller experiments. Each project exposes shortcuts such as `build`, `run`, or `project`, so I rarely need to remember long commands. The problem was where those shortcuts lived: opening the Makefile extension in VS Code meant keeping a separate editor window open for every project. That worked, but it consumed memory and scattered simple launch actions across several windows.
 
-MakeBar started as a small answer to that friction: click the menu bar icon, choose a project, press **Run**, and keep the logs nearby. It does not replace an editor or a full task runner. It gives Makefile workflows a tiny native home on macOS.
+MakeBar started as a small answer to that friction: click the menu bar icon, choose a project, hit play, and keep the logs nearby. It does not replace an editor or a full task runner. It gives Makefile workflows a tiny native home on macOS.
 
 ## Features
 
 - Add one or more Makefiles from the menu bar panel; remembered projects survive relaunches.
-- Parse directly declared targets and `##` descriptions, with search for larger files.
+- Parse directly declared targets and `##` descriptions, and press `⌘F` to search the current list.
+- Star frequently used targets and access them across projects after relaunching.
 - Run targets concurrently and keep each project's target state separate.
 - Show stdout and stderr as live output, with copy, follow-output, and stop controls.
 - Pin the panel as a resizable, always-visible desktop window; unpinned targets keep running.
@@ -31,10 +32,10 @@ MakeBar started as a small answer to that friction: click the menu bar icon, cho
 ## Usage
 
 1. Launch MakeBar and click the **M** icon in the menu bar.
-2. Click **Add Makefile**. You can select multiple files at once.
-3. Select a project and click **Run** beside a target.
-4. Expand the bottom log bar to view the latest stdout and stderr. Active targets can be stopped from the same row.
-5. Click the pin icon to turn the panel into a floating desktop window. Move it by its title bar, resize it from an edge or corner, and click the filled pin or close button to unpin it.
+2. Click the **+** button to add one or more Makefiles.
+3. Use the play and stop icons beside a target to control it. Click its star to add it to the **Starred** (星标) list above the projects.
+4. Expand the bottom log bar to view the latest stdout and stderr.
+5. Click the pin icon to turn the panel into a floating desktop window. Drag the title bar to move it, an edge or corner to resize it, or the divider to resize the sidebar. Click the filled pin or close button to unpin it.
 6. Use the sun or moon button to choose light or dark appearance. MakeBar follows the system until you choose a theme.
 
 MakeBar keeps the most recent run for each target in the current session. Output is retained up to 256 KiB, keeping the newest portion.

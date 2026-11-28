@@ -1,22 +1,30 @@
 import Foundation
 import Observation
 
-/// 管理记住的 Makefile、当前面板选择，以及各项目独立的运行记录。
+/// 管理记住的 Makefile 和星标、当前面板选择，以及各项目独立的运行记录。
 @MainActor
 @Observable
 final class MakeBarModel {
+    enum Selection: Equatable {
+        case starred
+        case project(String)
+    }
+
     private static let projectsKey = "makefilePaths"
     private static let selectedProjectKey = "selectedMakefilePath"
+    private static let starredTargetsKey = "starredTargets"
     private static let logExpandedKey = "logPanelExpanded"
     private static let darkAppearanceKey = "prefersDarkAppearance"
 
     @ObservationIgnored private let defaults: UserDefaults
     private var recentRuns: [String: [String: MakeRun]] = [:]
     private var selectedTargets: [String: String] = [:]
-    private var parsedTargets: [MakeTarget] = []
+    private var selectedStarredTarget: ProjectTarget.ID?
+    private var parsedTargets: [String: [MakeTarget]] = [:]
+    private var starredTargetNames: [String: [String]]
 
     private(set) var projects: [MakeProject]
-    private(set) var selectedProjectID: String?
+    private(set) var selection: Selection?
     private(set) var loadError: String?
 
     var isLogExpanded: Bool {
@@ -35,6 +43,7 @@ final class MakeBarModel {
         projects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map {
             MakeProject(fileURL: URL(fileURLWithPath: $0))
         }
+        starredTargetNames = defaults.dictionary(forKey: Self.starredTargetsKey) as? [String: [String]] ?? [:]
         let previousID = defaults.string(forKey: Self.selectedProjectKey)
         if let project = projects.first(where: { $0.id == previousID }) ?? projects.first {
             selectProject(project)
@@ -42,16 +51,24 @@ final class MakeBarModel {
     }
 
     var selectedProject: MakeProject? {
-        projects.first { $0.id == selectedProjectID }
+        guard case let .project(projectID) = selection else { return nil }
+        return projects.first { $0.id == projectID }
     }
 
-    var selectedTargetName: String? {
-        selectedProjectID.flatMap { selectedTargets[$0] }
+    var selectedTargetID: ProjectTarget.ID? {
+        switch selection {
+        case .starred:
+            return selectedStarredTarget
+        case let .project(projectID):
+            return selectedTargets[projectID].map { ProjectTarget.ID(projectID: projectID, name: $0) }
+        case nil:
+            return nil
+        }
     }
 
     var selectedRun: MakeRun? {
-        guard let selectedProjectID, let selectedTargetName else { return nil }
-        return recentRuns[selectedProjectID]?[selectedTargetName]
+        guard let selectedTargetID else { return nil }
+        return recentRuns[selectedTargetID.projectID]?[selectedTargetID.name]
     }
 
     var canRemoveSelectedProject: Bool {
@@ -59,18 +76,34 @@ final class MakeBarModel {
         return activeRunCount(in: selectedProject) == 0
     }
 
-    var targets: [MakeTarget] {
-        guard let selectedProjectID, let runs = recentRuns[selectedProjectID] else {
-            return parsedTargets
-        }
+    var targets: [ProjectTarget] {
+        if selection == .starred { return starredTargets }
+        guard let project = selectedProject else { return [] }
 
         // 刷新时如果规则已删除，运行中的 target 仍保留停止入口。
-        let parsedNames = Set(parsedTargets.map(\.name))
-        let runningTargets = runs.values
+        let targets = parsedTargets[project.id] ?? []
+        let parsedNames = Set(targets.map(\.name))
+        let runningTargets = recentRuns[project.id]?.values
             .filter { $0.phase.isActive && !parsedNames.contains($0.target.name) }
             .map(\.target)
-            .sorted { $0.name < $1.name }
-        return parsedTargets + runningTargets
+            .sorted { $0.name < $1.name } ?? []
+        return (targets + runningTargets).map { ProjectTarget(project: project, target: $0) }
+    }
+
+    /// 文件暂时不可用或规则被删除时，仍可从星标列表查看记录或取消星标。
+    private var starredTargets: [ProjectTarget] {
+        projects.flatMap { project -> [ProjectTarget] in
+            guard let names = starredTargetNames[project.id] else { return [] }
+            let targetsByName = Dictionary(
+                uniqueKeysWithValues: (parsedTargets[project.id] ?? []).map { ($0.name, $0) }
+            )
+            return names.map { name in
+                let target = targetsByName[name]
+                    ?? recentRuns[project.id]?[name]?.target
+                    ?? MakeTarget(name: name, note: nil)
+                return ProjectTarget(project: project, target: target)
+            }
+        }
     }
 
     /// 添加所选路径，重复添加时切换到对应项目。
@@ -85,51 +118,89 @@ final class MakeBarModel {
     }
 
     func selectProject(_ project: MakeProject) {
-        selectedProjectID = project.id
+        selection = .project(project.id)
         defaults.set(project.id, forKey: Self.selectedProjectKey)
         reloadTargets()
     }
 
-    /// 从磁盘刷新当前 Makefile。读不到文件时保留项目供重试。
+    func selectStarredTargets() {
+        selection = .starred
+        reloadTargets()
+    }
+
+    /// 刷新当前项目，或星标列表涉及的 Makefile。文件读取失败时可再次刷新。
     func reloadTargets() {
-        guard let selectedProject else { return }
-        do {
-            let text = try String(contentsOf: selectedProject.fileURL, encoding: .utf8)
-            parsedTargets = MakefileParser.targets(in: text)
-            loadError = nil
-        } catch {
-            parsedTargets = []
-            loadError = error.localizedDescription
+        loadError = nil
+        let projectsToReload = if selection == .starred {
+            projects.filter { starredTargetNames[$0.id] != nil }
+        } else {
+            selectedProject.map { [$0] } ?? []
+        }
+        for project in projectsToReload {
+            do {
+                let text = try String(contentsOf: project.fileURL, encoding: .utf8)
+                parsedTargets[project.id] = MakefileParser.targets(in: text)
+            } catch {
+                parsedTargets[project.id] = nil
+                if selection != .starred { loadError = error.localizedDescription }
+            }
         }
     }
 
     func removeSelectedProject() {
-        guard let selectedProjectID, canRemoveSelectedProject,
-              let index = projects.firstIndex(where: { $0.id == selectedProjectID }) else { return }
+        guard let project = selectedProject, canRemoveSelectedProject,
+              let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
 
         projects.remove(at: index)
-        recentRuns[selectedProjectID] = nil
-        selectedTargets[selectedProjectID] = nil
+        recentRuns[project.id] = nil
+        selectedTargets[project.id] = nil
+        parsedTargets[project.id] = nil
+        starredTargetNames[project.id] = nil
+        if selectedStarredTarget?.projectID == project.id { selectedStarredTarget = nil }
         defaults.set(projects.map(\.id), forKey: Self.projectsKey)
+        defaults.set(starredTargetNames, forKey: Self.starredTargetsKey)
 
         if projects.isEmpty {
-            self.selectedProjectID = nil
+            selection = nil
             defaults.removeObject(forKey: Self.selectedProjectKey)
-            parsedTargets = []
             loadError = nil
         } else {
             selectProject(projects[min(index, projects.count - 1)])
         }
     }
 
-    func selectTarget(_ target: MakeTarget) {
-        guard let selectedProjectID else { return }
-        selectedTargets[selectedProjectID] = target.name
+    func isStarred(_ entry: ProjectTarget) -> Bool {
+        starredTargetNames[entry.project.id]?.contains(entry.target.name) == true
     }
 
-    func recentRun(for target: MakeTarget) -> MakeRun? {
-        guard let selectedProjectID else { return nil }
-        return recentRuns[selectedProjectID]?[target.name]
+    /// 仅保存 Makefile 路径和 target 名称，描述在刷新时从 Makefile 读取。
+    func toggleStar(_ entry: ProjectTarget) {
+        let id = entry.id
+        var names = starredTargetNames[id.projectID] ?? []
+        if let index = names.firstIndex(of: id.name) {
+            names.remove(at: index)
+            if selectedStarredTarget == id { selectedStarredTarget = nil }
+        } else {
+            names.append(id.name)
+        }
+        starredTargetNames[id.projectID] = names.isEmpty ? nil : names
+        defaults.set(starredTargetNames, forKey: Self.starredTargetsKey)
+    }
+
+    func selectTarget(_ entry: ProjectTarget) {
+        if selection == .starred {
+            selectedStarredTarget = entry.id
+        } else {
+            selectedTargets[entry.project.id] = entry.target.name
+        }
+    }
+
+    func recentRun(for entry: ProjectTarget) -> MakeRun? {
+        recentRuns[entry.project.id]?[entry.target.name]
+    }
+
+    func canRun(_ entry: ProjectTarget) -> Bool {
+        parsedTargets[entry.project.id]?.contains { $0.name == entry.target.name } == true
     }
 
     func activeRunCount(in project: MakeProject) -> Int {
@@ -137,20 +208,18 @@ final class MakeBarModel {
     }
 
     /// 同一项目的同名 target 只保留一个活动任务，不同项目可独立运行。
-    func run(_ target: MakeTarget) {
-        guard let selectedProject,
-              parsedTargets.contains(where: { $0.name == target.name }),
-              recentRun(for: target)?.phase.isActive != true else { return }
+    func run(_ entry: ProjectTarget) {
+        guard canRun(entry), recentRun(for: entry)?.phase.isActive != true else { return }
 
-        let run = MakeRun(target: target)
-        recentRuns[selectedProject.id, default: [:]][target.name] = run
-        selectTarget(target)
-        run.start(in: selectedProject)
+        let run = MakeRun(target: entry.target)
+        recentRuns[entry.project.id, default: [:]][entry.target.name] = run
+        selectTarget(entry)
+        run.start(in: entry.project)
     }
 
-    func stop(_ target: MakeTarget) {
-        selectTarget(target)
-        recentRun(for: target)?.stop()
+    func stop(_ entry: ProjectTarget) {
+        selectTarget(entry)
+        recentRun(for: entry)?.stop()
     }
 
     func stopAll() {
