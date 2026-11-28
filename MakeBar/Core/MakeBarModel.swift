@@ -11,6 +11,7 @@ final class MakeBarModel {
     }
 
     private static let projectsKey = "makefilePaths"
+    private static let directoriesKey = "importedDirectoryPaths"
     private static let selectedProjectKey = "selectedMakefilePath"
     private static let starredTargetsKey = "starredTargets"
     private static let logExpandedKey = "logPanelExpanded"
@@ -22,6 +23,7 @@ final class MakeBarModel {
     private var selectedStarredTarget: ProjectTarget.ID?
     private var parsedTargets: [String: [MakeTarget]] = [:]
     private var starredTargetNames: [String: [String]]
+    private var importedDirectories: [URL]
 
     private(set) var projects: [MakeProject]
     private(set) var selection: Selection?
@@ -43,11 +45,18 @@ final class MakeBarModel {
         projects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map {
             MakeProject(fileURL: URL(fileURLWithPath: $0))
         }
+        importedDirectories = (defaults.stringArray(forKey: Self.directoriesKey) ?? []).map {
+            URL(fileURLWithPath: $0, isDirectory: true)
+        }
         starredTargetNames = defaults.dictionary(forKey: Self.starredTargetsKey) as? [String: [String]] ?? [:]
         let previousID = defaults.string(forKey: Self.selectedProjectKey)
         if let project = projects.first(where: { $0.id == previousID }) ?? projects.first {
             selectProject(project)
         }
+    }
+
+    var projectTree: [MakeProjectNode] {
+        MakeProjectNode.tree(projects: projects, directories: importedDirectories)
     }
 
     var selectedProject: MakeProject? {
@@ -104,6 +113,18 @@ final class MakeBarModel {
                 return ProjectTarget(project: project, target: target)
             }
         }
+    }
+
+    /// 目录和单文件共用项目索引，已有星标和运行记录继续按 Makefile 路径关联。
+    func importLocations(_ urls: [URL]) async -> Bool {
+        let result = await MakefileDirectoryScanner.scan(urls)
+        guard !result.makefiles.isEmpty else { return false }
+
+        var known = Set(importedDirectories.map(\.path))
+        importedDirectories.append(contentsOf: result.directories.filter { known.insert($0.path).inserted })
+        defaults.set(importedDirectories.map(\.path), forKey: Self.directoriesKey)
+        addMakefiles(result.makefiles)
+        return true
     }
 
     /// 添加所选路径，重复添加时切换到对应项目。

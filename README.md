@@ -16,7 +16,7 @@ MakeBar started as a small answer to that friction: click the menu bar icon, cho
 
 ## Features
 
-- Add one or more Makefiles from the menu bar panel; remembered projects survive relaunches.
+- Add Makefiles individually or import a directory tree. Dependency and build folders are skipped, and imported projects survive relaunches.
 - Parse directly declared targets and `##` descriptions, and press `⌘F` to search the current list.
 - Star frequently used targets and access them across projects after relaunching.
 - Run targets concurrently and keep each project's target state separate.
@@ -32,7 +32,7 @@ MakeBar started as a small answer to that friction: click the menu bar icon, cho
 ## Usage
 
 1. Launch MakeBar and click the **M** icon in the menu bar.
-2. Click the **+** button to add one or more Makefiles.
+2. Click **+** and choose files or directories. Expand a directory in the sidebar to see its Makefiles. Hover over or select a project, then click the folder icon at the end of its row to open the Makefile’s directory in Finder.
 3. Use the play and stop icons beside a target to control it. Click its star to add it to the **Starred** (星标) list above the projects.
 4. Expand the bottom log bar to view the latest stdout and stderr.
 5. Click the pin icon to turn the panel into a floating desktop window. Drag the title bar to move it, an edge or corner to resize it, or the divider to resize the sidebar. Click the filled pin or close button to unpin it.
@@ -71,3 +71,5 @@ make run      # Build and launch the menu bar app
 Bug reports, documentation improvements, and small focused pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and issue details.
 
 MakeBar is available under the [MIT License](LICENSE).
+
+See the [GNU head artwork notice](MakeBar/Resources/GNUHead-LICENSE.txt) for the icon used by standalone Makefiles.

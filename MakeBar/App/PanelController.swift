@@ -32,11 +32,14 @@ final class PanelController: NSObject, NSWindowDelegate {
     @objc private func togglePopover() {
         if let pinnedPanel {
             pinnedPanel.makeKeyAndOrderFront(nil)
+            pinnedPanel.makeFirstResponder(nil)
         } else if popover.isShown {
             popover.performClose(nil)
         } else if let button = statusItem.button {
             popover.contentSize = MenuPanel.contentSize(for: model)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            // 让输入框由点击或 ⌘F 获得焦点，避免 AppKit 自动选中第一个文本框。
+            popover.contentViewController?.view.window?.makeFirstResponder(nil)
         }
     }
 
@@ -74,6 +77,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         pinnedPanel = panel
         withoutPopoverAnimation { popover.close() }
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil)
     }
 
     func windowWillClose(_ notification: Notification) {

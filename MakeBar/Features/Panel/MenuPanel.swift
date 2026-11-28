@@ -10,8 +10,8 @@ struct MenuPanel: View {
     let onToggleLog: () -> Void
     let onLogAvailabilityChange: (Bool) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @State private var isImporting = false
 
     private static let sidebarWidth: CGFloat = 112
 
@@ -33,7 +33,7 @@ struct MenuPanel: View {
                 ContentUnavailableView(
                     "还没有项目",
                     systemImage: "doc.text",
-                    description: Text("添加 Makefile 后，就可以在这里运行 target。")
+                    description: Text("添加 Makefile 或目录后，就可以在这里运行 target。")
                 )
                 .frame(maxHeight: .infinity)
             }
@@ -50,14 +50,14 @@ struct MenuPanel: View {
     private var projectAndTargetLists: some View {
         if isPinned {
             HSplitView {
-                sidebar.frame(minWidth: 96, idealWidth: Self.sidebarWidth)
+                ProjectSidebar(model: model).frame(minWidth: 96, idealWidth: Self.sidebarWidth)
                 TargetListView(model: model)
                     .frame(minWidth: 244)
                     .layoutPriority(1)
             }
         } else {
             HStack(spacing: 0) {
-                sidebar.frame(width: Self.sidebarWidth)
+                ProjectSidebar(model: model).frame(width: Self.sidebarWidth)
                 Divider()
                 TargetListView(model: model)
             }
@@ -88,9 +88,10 @@ struct MenuPanel: View {
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button("添加 Makefile", systemImage: "plus", action: showMakefilePicker)
+            Button("添加 Makefile 或目录", systemImage: "plus", action: showMakefilePicker)
                 .labelStyle(.iconOnly)
-                .help("添加 Makefile")
+                .help("添加 Makefile 或目录")
+                .disabled(isImporting)
             Button(
                 isPinned ? "取消固定" : "固定到桌面",
                 systemImage: isPinned ? "pin.fill" : "pin",
@@ -131,104 +132,29 @@ struct MenuPanel: View {
         .help(title)
     }
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            starredRow
-            Text("项目")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 9)
-                .accessibilityAddTraits(.isHeader)
-
-            ScrollView {
-                VStack(spacing: 3) {
-                    ForEach(model.projects) { project in
-                        projectRow(project)
-                    }
-                }
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(PanelPalette.sidebar(for: colorScheme))
-    }
-
-    private var starredRow: some View {
-        let selected = model.selection == .starred
-        return sidebarRow(selected: selected, action: model.selectStarredTargets) {
-            HStack(spacing: 8) {
-                Image(systemName: selected ? "star.fill" : "star")
-                    .foregroundStyle(selected ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
-                Text("星标")
-                    .font(.subheadline.weight(selected ? .semibold : .regular))
-            }
-        }
-    }
-
-    private func projectRow(_ project: MakeProject) -> some View {
-        let selected = model.selection == .project(project.id)
-        let runningCount = model.activeRunCount(in: project)
-        return sidebarRow(selected: selected, action: { model.selectProject(project) }) {
-            HStack(spacing: 8) {
-                Image(systemName: "folder")
-                    .foregroundStyle(selected ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: project.name)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .lineLimit(1)
-                    Text(verbatim: project.fileURL.lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if runningCount > 0 {
-                    Label("\(runningCount)", systemImage: "play.circle.fill")
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("\(runningCount) 个运行中的任务")
-                }
-            }
-        }
-        .help(project.displayPath)
-    }
-
-    private func sidebarRow<Content: View>(
-        selected: Bool,
-        action: @escaping () -> Void,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15), action)
-        } label: {
-            content()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(
-                    selected ? Color.accentColor.opacity(0.14) : .clear,
-                    in: RoundedRectangle(cornerRadius: 7)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    /// 系统选取器接受无扩展名的 Makefile 和自定义文件名。
+    /// 同一个选取器接受自定义 Makefile 和可扫描的项目目录。
     private func showMakefilePicker() {
         let panel = NSOpenPanel()
-        panel.title = "添加 Makefile"
+        panel.title = "添加 Makefile 或目录"
         panel.prompt = "添加"
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         NSApp.activate()
         panel.begin { response in
             guard response == .OK else { return }
-            model.addMakefiles(panel.urls)
+            let locations = panel.urls
+            isImporting = true
+            Task {
+                let hasMakefiles = await model.importLocations(locations)
+                isImporting = false
+                if !hasMakefiles {
+                    let alert = NSAlert()
+                    alert.messageText = "没有找到 Makefile"
+                    alert.informativeText = "请选择包含 Makefile 的目录，或直接添加文件。"
+                    alert.addButton(withTitle: "好")
+                    alert.runModal()
+                }
+            }
         }
     }
 }

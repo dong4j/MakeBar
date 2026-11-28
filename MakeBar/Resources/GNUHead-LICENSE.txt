@@ -1,0 +1,10 @@
+A Bold GNU Head by Aurélio A. Heckert
+Copyright © 2003 Free Software Foundation, Inc.
+
+Source: https://www.gnu.org/graphics/heckert_gnu.html
+Image: https://www.gnu.org/graphics/heckert_gnu.transp.small.png
+License: Creative Commons Attribution-ShareAlike 2.0
+https://creativecommons.org/licenses/by-sa/2.0/
+
+The original image is reproduced unmodified. The GNU head is a trademark
+of the GNU Project and identifies GNU Make in MakeBar's Makefile list.
