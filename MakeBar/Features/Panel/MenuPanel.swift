@@ -20,7 +20,7 @@ struct MenuPanel: View {
             if let project = model.selectedProject {
                 HStack(spacing: 0) {
                     projectList
-                        .frame(width: 112)
+                        .frame(minWidth: 120, idealWidth: 144, maxWidth: isPinned ? 180 : 144)
                     Divider()
                     TargetListView(project: project, model: model)
                 }
@@ -49,12 +49,12 @@ struct MenuPanel: View {
     }
 
     static func contentSize(for model: MakeBarModel) -> CGSize {
-        let upperHeight: CGFloat = model.selectedProject == nil ? 260 : 240
-        return CGSize(width: 420, height: upperHeight + visibleLogHeight(for: model))
+        let upperHeight: CGFloat = model.selectedProject == nil ? 280 : 300
+        return CGSize(width: 480, height: upperHeight + visibleLogHeight(for: model))
     }
 
     static func minimumContentSize(for model: MakeBarModel) -> CGSize {
-        CGSize(width: 380, height: 186 + visibleLogHeight(for: model))
+        CGSize(width: 420, height: 230 + visibleLogHeight(for: model))
     }
 
     private static func visibleLogHeight(for model: MakeBarModel) -> CGFloat {
@@ -79,6 +79,7 @@ struct MenuPanel: View {
                 action: onTogglePin
             )
             .labelStyle(.iconOnly)
+            .foregroundStyle(isPinned ? Color.accentColor : Color.primary)
             .help(isPinned ? "取消固定" : "固定到桌面")
             themeButton
             Menu {
@@ -99,7 +100,7 @@ struct MenuPanel: View {
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 10)
         .background(PanelPalette.toolbar(for: colorScheme))
     }
 
@@ -159,14 +160,14 @@ struct MenuPanel: View {
                     Label("\(runningCount)", systemImage: "play.circle.fill")
                         .labelStyle(.titleAndIcon)
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelPalette.activity(for: colorScheme))
                         .accessibilityLabel("\(runningCount) 个运行中的任务")
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
             .background(
-                selected ? Color.accentColor.opacity(0.14) : .clear,
+                selected ? PanelPalette.selection(for: colorScheme) : .clear,
                 in: RoundedRectangle(cornerRadius: 7)
             )
             .contentShape(Rectangle())
