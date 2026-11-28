@@ -5,6 +5,7 @@ struct TargetListView: View {
     let project: MakeProject
     let model: MakeBarModel
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
 
     var body: some View {
@@ -16,7 +17,7 @@ struct TargetListView: View {
             if let error = model.loadError {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelPalette.warning(for: colorScheme))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
@@ -63,7 +64,7 @@ struct TargetListView: View {
             Spacer(minLength: 0)
             TextField("搜索 target", text: $query)
                 .controlSize(.small)
-                .frame(width: 104)
+                .frame(minWidth: 84, idealWidth: 112, maxWidth: 150)
                 .disabled(targetCount == 0)
         }
         .padding(.horizontal, 10)
@@ -106,8 +107,11 @@ struct TargetListView: View {
 
             if let phase {
                 Text(verbatim: phase.label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(phase == .stopping ? PanelPalette.warning(for: colorScheme) : phase.isActive ? PanelPalette.activity(for: colorScheme) : Color.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 3)
+                    .background(PanelPalette.surface(for: colorScheme), in: Capsule())
             }
 
             if phase?.isActive == true {
@@ -115,19 +119,21 @@ struct TargetListView: View {
                     model.stop(target)
                 }
                 .disabled(phase == .stopping)
+                .tint(PanelPalette.warning(for: colorScheme))
                 .accessibilityLabel("停止 \(target.name)")
             } else {
                 Button("运行", systemImage: "play.fill") {
                     model.run(target)
                 }
+                .tint(PanelPalette.activity(for: colorScheme))
                 .accessibilityLabel("运行 \(target.name)")
             }
         }
         .controlSize(.small)
         .padding(.horizontal, 7)
-        .padding(.vertical, 5)
+        .padding(.vertical, 7)
         .background(
-            selected ? Color.accentColor.opacity(0.14) : .clear,
+            selected ? PanelPalette.selection(for: colorScheme) : PanelPalette.surface(for: colorScheme),
             in: RoundedRectangle(cornerRadius: 6)
         )
     }
