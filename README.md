@@ -1,0 +1,72 @@
+# MakeBar
+
+<p align="center">
+  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-128.png" width="96" alt="MakeBar app icon">
+</p>
+
+**English** · [简体中文](README.zh-CN.md)
+
+MakeBar is a native macOS menu bar app for running Makefile targets across personal projects and watching their output in one place.
+
+## Why it exists
+
+Makefiles are the shared entry point for many of my projects — Starcat, Hexo, Lane, and smaller experiments. Each project exposes shortcuts such as `build`, `run`, or `project`, so I rarely need to remember long commands. The problem was where those shortcuts lived: opening the Makefile extension in VS Code meant keeping a separate editor window open for every project. That worked, but it consumed memory and scattered simple launch actions across several windows.
+
+MakeBar started as a small answer to that friction: click the menu bar icon, choose a project, press **Run**, and keep the logs nearby. It does not replace an editor or a full task runner. It gives Makefile workflows a tiny native home on macOS.
+
+## Features
+
+- Add one or more Makefiles from the menu bar panel; remembered projects survive relaunches.
+- Parse directly declared targets and `##` descriptions, with search for larger files.
+- Run targets concurrently and keep each project's target state separate.
+- Show stdout and stderr as live output, with copy, follow-output, and stop controls.
+- Pin the panel as a resizable, always-visible desktop window; unpinned targets keep running.
+- Switch between light and dark appearance directly in the window.
+- Collapse the log area by default; expanding and collapsing only changes the bottom area.
+
+<p align="center">
+  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-512.png" width="240" alt="MakeBar icon with a folded Makefile document and the letter M">
+</p>
+
+## Usage
+
+1. Launch MakeBar and click the **M** icon in the menu bar.
+2. Click **Add Makefile**. You can select multiple files at once.
+3. Select a project and click **Run** beside a target.
+4. Expand the bottom log bar to view the latest stdout and stderr. Active targets can be stopped from the same row.
+5. Click the pin icon to turn the panel into a floating desktop window. Move it by its title bar, resize it from an edge or corner, and click the filled pin or close button to unpin it.
+6. Use the sun or moon button to choose light or dark appearance. MakeBar follows the system until you choose a theme.
+
+MakeBar keeps the most recent run for each target in the current session. Output is retained up to 256 KiB, keeping the newest portion.
+
+## How it works
+
+- MakeBar statically scans literal rules and `.PHONY` declarations in the selected file. Multi-line declarations and `##` descriptions are shown directly.
+- Targets produced by variable expansion, pattern rules, or `include` are outside the current scanner.
+- A selected target runs in a login `zsh` from the Makefile's directory. The command receives `/dev/null` as standard input, which suits build, launch, and other non-interactive targets.
+- Stopping sends a termination signal to the target's process group. Services that detach their own process group remain managed by themselves.
+
+## Development
+
+You need macOS 14 or later, Xcode 26 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+make project  # Generate MakeBar.xcodeproj for Xcode
+make build    # Build .build/xcode/Build/Products/Debug/MakeBar.app
+make run      # Build and launch the menu bar app
+```
+
+### Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `MakeBar/App/` | Application lifecycle, menu bar item, popover, and pinned window |
+| `MakeBar/Core/` | Makefile parsing, project registry, target execution, and run state |
+| `MakeBar/Features/Panel/` | Project list, target list, log console, and shared panel UI |
+| `MakeBar/Resources/` | App icon and menu bar template image |
+
+## Contributing
+
+Bug reports, documentation improvements, and small focused pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and issue details.
+
+MakeBar is available under the [MIT License](LICENSE).
