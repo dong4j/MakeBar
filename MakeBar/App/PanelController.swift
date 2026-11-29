@@ -67,7 +67,13 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.appearance = preferredAppearance
         panel.delegate = self
-        panel.contentViewController = makeContent(isPinned: true)
+        panel.layoutIfNeeded()
+        // 全尺寸内容延伸到标题栏顶部，让 SwiftUI 工具栏中心与系统窗口按钮对齐。
+        let toolbarHeight = panel.standardWindowButton(.closeButton).map { button in
+            let buttonCenter = button.convert(button.bounds, to: nil).midY
+            return (panel.frame.height - buttonCenter) * 2
+        } ?? MenuPanel.defaultToolbarHeight
+        panel.contentViewController = makeContent(isPinned: true, toolbarHeight: toolbarHeight)
         panel.setContentSize(size)
 
         if let sourceFrame, let screen = statusItem.button?.window?.screen {
@@ -96,11 +102,15 @@ final class PanelController: NSObject, NSWindowDelegate {
         return NSSize(width: max(frameSize.width, minimum.width), height: max(frameSize.height, minimum.height))
     }
 
-    private func makeContent(isPinned: Bool) -> NSHostingController<MenuPanel> {
+    private func makeContent(
+        isPinned: Bool,
+        toolbarHeight: CGFloat = MenuPanel.defaultToolbarHeight
+    ) -> NSHostingController<MenuPanel> {
         let content = NSHostingController(
             rootView: MenuPanel(
                 model: model,
                 isPinned: isPinned,
+                toolbarHeight: toolbarHeight,
                 onTogglePin: { [weak self] in self?.togglePin() },
                 onSetDarkAppearance: { [weak self] prefersDark in self?.setDarkAppearance(prefersDark) },
                 onToggleLog: { [weak self] in self?.toggleLog(isPinned: isPinned) },

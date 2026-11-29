@@ -5,6 +5,7 @@ import SwiftUI
 struct MenuPanel: View {
     let model: MakeBarModel
     let isPinned: Bool
+    let toolbarHeight: CGFloat
     let onTogglePin: () -> Void
     let onSetDarkAppearance: (Bool) -> Void
     let onToggleLog: () -> Void
@@ -14,6 +15,7 @@ struct MenuPanel: View {
     @State private var isImporting = false
 
     private static let sidebarWidth: CGFloat = 232
+    static let defaultToolbarHeight: CGFloat = 43
 
     var body: some View {
         VStack(spacing: 0) {
@@ -121,7 +123,7 @@ struct MenuPanel: View {
         }
         .padding(.leading, isPinned ? 76 : 16)
         .padding(.trailing, 13)
-        .frame(height: 43)
+        .frame(height: toolbarHeight)
         .background(PanelPalette.toolbar(for: colorScheme))
     }
 
