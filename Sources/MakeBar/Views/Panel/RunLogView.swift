@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import MakeBarCore
 
 /// 显示所选 target 最近一次的输出，并提供折叠和跟随控制。
 struct RunLogView: View {

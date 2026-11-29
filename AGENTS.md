@@ -10,16 +10,16 @@ MakeBar 是一个 macOS 菜单栏应用，用于导入 Makefile、运行 target 
 
 ## 代码位置
 
-- [MakeBar/App](MakeBar/App) 管理应用生命周期、菜单栏弹层、固定窗口和外观。
-- [MakeBar/Core](MakeBar/Core) 包含项目与 target 模型、目录扫描、Makefile 解析和任务运行。
-- [MakeBar/Features/Panel](MakeBar/Features/Panel) 包含项目树、target 卡片、工具栏、搜索和日志视图。
-- [MakeBar/Resources](MakeBar/Resources) 存放图标等应用资源。[project.yml](project.yml) 是 XcodeGen 的工程配置。
+- [Sources/MakeBar](Sources/MakeBar) 管理应用生命周期、面板状态、菜单栏弹层、固定窗口和界面。
+- [Sources/MakeBarCore](Sources/MakeBarCore) 包含项目与 target 模型、目录扫描、Makefile 解析和任务运行。
+- [Resources/MakeBar](Resources/MakeBar) 存放图标等应用资源。[Tests/MakeBarCoreTests](Tests/MakeBarCoreTests) 覆盖解析与导入。
+- [docs/architecture.md](docs/architecture.md) 记录模块边界。[project.yml](project.yml) 是 XcodeGen 的工程配置。
 
 ## 构建与验证
 
-- 使用 Xcode 26 或更高版本及 XcodeGen。`make build` 生成工程并构建 Debug 应用，`make run` 构建后启动，`make project` 只生成工程。修改工程配置时编辑 `project.yml`。
+- 使用 Xcode 26 或更高版本及 XcodeGen。`make build` 生成工程并构建 Debug 应用，`make run` 构建后启动，`make test` 运行 Core 测试，`make project` 只生成工程。修改工程配置时编辑 `project.yml`。
 - 改项目树、工具栏、搜索或日志区时，分别检查菜单栏弹层和固定窗口。涉及布局时检查窄宽度、长列表和浅色、深色外观。涉及点击区时点实际图标和留白区域。
-- 验证 target 执行或日志时，使用只输出文本的临时 Makefile。查看 [CONTRIBUTING.md](CONTRIBUTING.md) 了解本地开发和复现样例的要求。
+- 验证 target 执行或日志时，使用只输出文本的临时 Makefile。提交前运行 `make build` 和 `make test`。查看 [CONTRIBUTING.md](CONTRIBUTING.md) 了解本地开发和复现样例的要求。
 - 报告中区分编译、交互验证、提交和推送。遇到实机验证受限时，注明已执行的检查和待验证的操作。
 
 ## 提交

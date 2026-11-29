@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import MakeBarCore
 
 /// 从项目自身的资源加载应用图标，普通 Makefile 使用 GNU Make 官网的图标。
 struct MakeProjectIcon: View {

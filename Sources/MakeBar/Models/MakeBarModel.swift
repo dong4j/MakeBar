@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import MakeBarCore
 
 /// 管理记住的 Makefile 和星标、当前面板选择，以及各项目独立的运行记录。
 @MainActor

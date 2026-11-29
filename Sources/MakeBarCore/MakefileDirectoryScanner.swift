@@ -1,10 +1,10 @@
 import Foundation
 
 /// 查找可导入的 Makefile 入口。扫描只读取目录和文件元数据。
-nonisolated enum MakefileDirectoryScanner {
-    struct Result: Sendable {
-        var directories: [URL] = []
-        var makefiles: [URL] = []
+public nonisolated enum MakefileDirectoryScanner {
+    public struct Result: Sendable {
+        public var directories: [URL] = []
+        public var makefiles: [URL] = []
     }
 
     private static let skippedDirectories: Set<String> = [
@@ -14,7 +14,7 @@ nonisolated enum MakefileDirectoryScanner {
 
     /// 将递归遍历放在通用执行器上，避免大型目录阻塞面板。
     @concurrent
-    static func scan(_ locations: [URL]) async -> Result {
+    public static func scan(_ locations: [URL]) async -> Result {
         var result = Result()
         for url in locations.map(\.standardizedFileURL) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
@@ -30,7 +30,7 @@ nonisolated enum MakefileDirectoryScanner {
         return result
     }
 
-    static func isStandardName(_ name: String) -> Bool {
+    public static func isStandardName(_ name: String) -> Bool {
         let name = name.lowercased()
         return name == "makefile" || name == "gnumakefile"
     }

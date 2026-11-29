@@ -1,4 +1,5 @@
 import SwiftUI
+import MakeBarCore
 
 /// 把选择、星标和运行放在独立点击区。描述优先取自 Makefile 的注释。
 struct TargetCard: View {

@@ -1,7 +1,7 @@
 # MakeBar
 
 <p align="center">
-  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-128.png" width="96" alt="MakeBar 应用图标">
+  <img src="Resources/MakeBar/Assets.xcassets/AppIcon.appiconset/icon-128.png" width="96" alt="MakeBar 应用图标">
 </p>
 
 [English](README.md) · **简体中文**
@@ -26,7 +26,7 @@ MakeBar 就是为了解决这个摩擦而做的：点一下菜单栏图标，选
 - 日志默认折叠；展开和收起只影响底部日志区。
 
 <p align="center">
-  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-512.png" width="240" alt="MakeBar 图标：折角 Makefile 文档和字母 M">
+  <img src="Resources/MakeBar/Assets.xcassets/AppIcon.appiconset/icon-512.png" width="240" alt="MakeBar 图标：折角 Makefile 文档和字母 M">
 </p>
 
 ## 使用
@@ -54,6 +54,7 @@ MakeBar 在当前应用会话中保留每个 target 最近一次运行。日志�
 ```sh
 make project  # 生成 MakeBar.xcodeproj，可用 Xcode 打开
 make build    # 构建 .build/xcode/Build/Products/Debug/MakeBar.app
+make test     # 运行 Core 的解析和目录导入测试
 make run      # 构建并启动菜单栏应用
 ```
 
@@ -61,10 +62,10 @@ make run      # 构建并启动菜单栏应用
 
 | 路径 | 用途 |
 | --- | --- |
-| `MakeBar/App/` | 应用生命周期、菜单栏入口、弹层和固定浮窗 |
-| `MakeBar/Core/` | Makefile 解析、项目注册、target 执行和运行状态 |
-| `MakeBar/Features/Panel/` | 项目列表、target 列表、日志控制台和共享面板界面 |
-| `MakeBar/Resources/` | 应用图标和菜单栏模板图 |
+| `Sources/MakeBar/` | 应用生命周期、应用模型、菜单栏窗口和面板界面 |
+| `Sources/MakeBarCore/` | Makefile 解析、项目模型、目录扫描、target 执行和运行状态 |
+| `Resources/MakeBar/` | 应用图标和菜单栏模板图 |
+| `Tests/MakeBarCoreTests/` | Core 解析和目录导入测试 |
 
 ## 参与贡献
 
@@ -72,4 +73,4 @@ make run      # 构建并启动菜单栏应用
 
 MakeBar 基于 [MIT 许可](LICENSE) 发布。
 
-独立 Makefile 使用的 GNU 头像见[图标授权说明](MakeBar/Resources/GNUHead-LICENSE.txt)。
+独立 Makefile 使用的 GNU 头像见[图标授权说明](Resources/MakeBar/GNUHead-LICENSE.txt)。

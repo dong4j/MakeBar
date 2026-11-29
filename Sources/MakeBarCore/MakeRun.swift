@@ -6,18 +6,18 @@ import Observation
 /// 持有一次 target 执行的子进程和日志。生命周期由应用模型管理。
 @MainActor
 @Observable
-final class MakeRun {
+public final class MakeRun {
     /// `stopping` 期间保留日志读取和停止按钮状态，直到 make 退出。
-    enum Phase: Equatable {
+    public enum Phase: Equatable {
         case running
         case stopping
         case succeeded
         case failed(Int32?)
         case stopped
 
-        var isActive: Bool { self == .running || self == .stopping }
+        public var isActive: Bool { self == .running || self == .stopping }
 
-        var label: String {
+        public var label: String {
             switch self {
             case .running: "运行中"
             case .stopping: "停止中"
@@ -29,8 +29,8 @@ final class MakeRun {
         }
     }
 
-    let target: MakeTarget
-    private(set) var phase = Phase.running
+    public let target: MakeTarget
+    public private(set) var phase = Phase.running
 
     private static let readSize = 64 * 1024
     private static let logLimit = 256 * 1024
@@ -43,17 +43,17 @@ final class MakeRun {
     @ObservationIgnored private var outputSource: (any DispatchSourceRead)?
     @ObservationIgnored private var processGroup: pid_t?
 
-    init(target: MakeTarget) {
+    public init(target: MakeTarget) {
         self.target = target
     }
 
-    var log: String {
+    public var log: String {
         let prefix = outputWasTrimmed ? "（较早的输出已省略）\n" : ""
         return prefix + String(decoding: output, as: UTF8.self)
     }
 
     /// 在 Makefile 所在目录启动 make，用同一条管道按输出抵达顺序接收两种日志。
-    func start(in project: MakeProject) {
+    public func start(in project: MakeProject) {
         let reader = pipe.fileHandleForReading
         let descriptor = reader.fileDescriptor
         guard fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1 else {
@@ -107,7 +107,7 @@ final class MakeRun {
     }
 
     /// 停止 make 和仍在同组内的子进程，给服务留出执行退出逻辑的时间。
-    func stop() {
+    public func stop() {
         guard phase == .running, process.isRunning else { return }
         guard sendSignal(SIGTERM) else { return }
         phase = .stopping

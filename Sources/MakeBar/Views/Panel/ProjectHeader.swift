@@ -1,4 +1,5 @@
 import SwiftUI
+import MakeBarCore
 
 /// 用项目的实际图标和导入路径标识当前列表，星标分组沿用相同的标题布局。
 struct ProjectHeader: View {

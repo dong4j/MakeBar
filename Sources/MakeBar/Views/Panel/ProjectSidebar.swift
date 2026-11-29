@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import MakeBarCore
 
 /// 弹层和固定窗口使用同一棵目录树，行首表示深度，行尾定位到对应的 Makefile。
 struct ProjectSidebar: View {

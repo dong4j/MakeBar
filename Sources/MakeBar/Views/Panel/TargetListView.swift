@@ -1,4 +1,5 @@
 import SwiftUI
+import MakeBarCore
 
 /// 固定窗口在标题下切换列表和概览，菜单栏弹层将同一份列表直接放在搜索框下。
 struct TargetListView: View {

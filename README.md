@@ -1,7 +1,7 @@
 # MakeBar
 
 <p align="center">
-  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-128.png" width="96" alt="MakeBar app icon">
+  <img src="Resources/MakeBar/Assets.xcassets/AppIcon.appiconset/icon-128.png" width="96" alt="MakeBar app icon">
 </p>
 
 **English** · [简体中文](README.zh-CN.md)
@@ -26,7 +26,7 @@ MakeBar started as a small answer to that friction: click the menu bar icon, cho
 - Collapse the log area by default; expanding and collapsing only changes the bottom area.
 
 <p align="center">
-  <img src="MakeBar/Resources/Assets.xcassets/AppIcon.appiconset/icon-512.png" width="240" alt="MakeBar icon with a folded Makefile document and the letter M">
+  <img src="Resources/MakeBar/Assets.xcassets/AppIcon.appiconset/icon-512.png" width="240" alt="MakeBar icon with a folded Makefile document and the letter M">
 </p>
 
 ## Usage
@@ -54,6 +54,7 @@ You need macOS 14 or later, Xcode 26 or later, and [XcodeGen](https://github.com
 ```sh
 make project  # Generate MakeBar.xcodeproj for Xcode
 make build    # Build .build/xcode/Build/Products/Debug/MakeBar.app
+make test     # Run Core parser and scanner tests
 make run      # Build and launch the menu bar app
 ```
 
@@ -61,10 +62,10 @@ make run      # Build and launch the menu bar app
 
 | Path | Purpose |
 | --- | --- |
-| `MakeBar/App/` | Application lifecycle, menu bar item, popover, and pinned window |
-| `MakeBar/Core/` | Makefile parsing, project registry, target execution, and run state |
-| `MakeBar/Features/Panel/` | Project list, target list, log console, and shared panel UI |
-| `MakeBar/Resources/` | App icon and menu bar template image |
+| `Sources/MakeBar/` | Application lifecycle, app model, menu bar windows, and panel UI |
+| `Sources/MakeBarCore/` | Makefile parsing, project models, scanner, target execution, and run state |
+| `Resources/MakeBar/` | App icon and menu bar template image |
+| `Tests/MakeBarCoreTests/` | Core parser and directory-import tests |
 
 ## Contributing
 
@@ -72,4 +73,4 @@ Bug reports, documentation improvements, and small focused pull requests are wel
 
 MakeBar is available under the [MIT License](LICENSE).
 
-See the [GNU head artwork notice](MakeBar/Resources/GNUHead-LICENSE.txt) for the icon used by standalone Makefiles.
+See the [GNU head artwork notice](Resources/MakeBar/GNUHead-LICENSE.txt) for the icon used by standalone Makefiles.

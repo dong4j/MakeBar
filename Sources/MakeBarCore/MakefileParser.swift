@@ -1,9 +1,9 @@
 import Foundation
 
 /// 从 Makefile 文本提取直接声明的 target。导入项目只需读取文件。
-nonisolated enum MakefileParser {
+public nonisolated enum MakefileParser {
     /// 按规则出现顺序返回 target，并补上只在 `.PHONY` 中声明的名字。
-    static func targets(in source: String) -> [MakeTarget] {
+    public static func targets(in source: String) -> [MakeTarget] {
         var targets: [MakeTarget] = []
         var targetIndices: [String: Int] = [:]
         var phonyNames: [String] = []

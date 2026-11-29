@@ -1,27 +1,27 @@
 import Foundation
 
 /// 以 Makefile 路径标识项目，同一目录可添加多个 Makefile。
-nonisolated struct MakeProject: Identifiable {
-    let fileURL: URL
+public nonisolated struct MakeProject: Identifiable, Sendable {
+    public let fileURL: URL
 
-    init(fileURL: URL) {
+    public init(fileURL: URL) {
         self.fileURL = fileURL.standardizedFileURL
     }
 
-    var id: String { fileURL.path }
-    var directoryURL: URL { fileURL.deletingLastPathComponent() }
-    var name: String { directoryURL.lastPathComponent }
-    var displayPath: String { (id as NSString).abbreviatingWithTildeInPath }
+    public var id: String { fileURL.path }
+    public var directoryURL: URL { fileURL.deletingLastPathComponent() }
+    public var name: String { directoryURL.lastPathComponent }
+    public var displayPath: String { (id as NSString).abbreviatingWithTildeInPath }
 
     /// 同目录中有多份 Makefile 时，文件名可以区分各自的 target 列表。
-    func title(filesInDirectory: Int) -> String {
+    public func title(filesInDirectory: Int) -> String {
         let filename = fileURL.lastPathComponent
         return filesInDirectory == 1 && MakefileDirectoryScanner.isStandardName(filename) ? name : filename
     }
 
     /// Git 自行解析 worktree 和子模块。展示链接只取 GitHub 的仓库路径。
     @concurrent
-    func gitHubURL() async -> URL? {
+    public func gitHubURL() async -> URL? {
         let git = Process()
         let pipe = Pipe()
         git.executableURL = URL(fileURLWithPath: "/usr/bin/git")

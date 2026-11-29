@@ -1,4 +1,4 @@
-# XcodeGen 工程定义。Swift 源文件放在 MakeBar/ 下。
+# XcodeGen 工程定义。应用、Core、资源和测试分别放在独立目录中。
 name: MakeBar
 
 options:
@@ -7,10 +7,26 @@ options:
   developmentLanguage: zh-Hans
 
 targets:
+  # 平台无关的解析和执行模型。App 通过 target 依赖复用，测试也可以直接覆盖。
+  MakeBarCore:
+    type: library.static
+    platform: macOS
+    sources: [Sources/MakeBarCore]
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+
   MakeBar:
     type: application
     platform: macOS
-    sources: [MakeBar]
+    sources:
+      - path: Sources/MakeBar
+      - path: Resources/MakeBar
+        buildPhase: resources
+    dependencies:
+      - target: MakeBarCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dong4j.makebar
@@ -27,10 +43,28 @@ targets:
         SWIFT_APPROACHABLE_CONCURRENCY: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
 
+  # 只测试 Core 的纯逻辑，避免界面测试依赖真实窗口或用户项目。
+  MakeBarCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests/MakeBarCoreTests]
+    dependencies:
+      - target: MakeBarCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dong4j.makebar.core-tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+
 schemes:
   MakeBar:
     build:
       targets:
         MakeBar: all
+    test:
+      targets:
+        - MakeBarCoreTests
     run:
       config: Debug
