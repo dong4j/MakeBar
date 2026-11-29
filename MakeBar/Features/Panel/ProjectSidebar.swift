@@ -7,6 +7,7 @@ struct ProjectSidebar: View {
     let isPinned: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
     private let iconSize: CGFloat = 19
     private let indent: CGFloat = 13
@@ -37,6 +38,11 @@ struct ProjectSidebar: View {
                     }
                 }
                 .padding(.vertical, 3)
+                // 常显滚动条由 AppKit 占位，只有覆盖式滚动条需要在内容里留出整条点击区。
+                .padding(.trailing, scrollerStyle == .overlay ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay) : 0)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+                scrollerStyle = NSScroller.preferredScrollerStyle
             }
         }
         .buttonStyle(.plain)
