@@ -2,16 +2,16 @@ import AppKit
 import SwiftUI
 import MakeBarCore
 
-/// 从项目自身的资源加载应用图标，普通 Makefile 使用 GNU Make 官网的图标。
+/// GitHub 项目显示所属账号的头像，其他 Makefile 使用 GNU Make 图标。
 struct MakeProjectIcon: View {
     let project: MakeProject
 
-    @State private var appIcon: NSImage?
+    @State private var avatar: (directory: URL, image: NSImage)?
 
     var body: some View {
         Group {
-            if let appIcon {
-                Image(nsImage: appIcon)
+            if let avatar, avatar.directory == project.directoryURL {
+                Image(nsImage: avatar.image)
                     .resizable()
                     .scaledToFit()
             } else {
@@ -24,69 +24,39 @@ struct MakeProjectIcon: View {
         }
         .accessibilityHidden(true)
         .task(id: project.directoryURL) {
-            appIcon = Self.loadAppIcon(for: project)
+            let directory = project.directoryURL
+            let image: NSImage?
+            if let repository = await project.gitHubURL(), !Task.isCancelled {
+                image = await GitHubOwnerAvatars.image(for: repository)
+            } else {
+                image = nil
+            }
+            if !Task.isCancelled { avatar = image.map { (directory, $0) } }
         }
     }
+}
 
-    /// 只检查项目自己的常见资源位置，避免误用依赖或其他项目的图标。
-    static func loadAppIcon(for project: MakeProject) -> NSImage? {
-        let root = project.directoryURL
-        let name = project.name
-        let sourceRoots = [
-            root.appendingPathComponent(name, isDirectory: true),
-            root.appending(path: "Sources/\(name)", directoryHint: .isDirectory),
-            root,
-        ]
-        let resources = sourceRoots.flatMap { [$0.appendingPathComponent("Resources", isDirectory: true), $0] }
+/// 侧栏和项目标题按 owner 共享请求及成功结果，加载失败后允许重试。
+@MainActor
+private enum GitHubOwnerAvatars {
+    private static var requests: [String: Task<NSImage?, Never>] = [:]
 
-        for directory in resources + [root.appendingPathComponent("scripts", isDirectory: true)] {
-            if let icon = NSImage(contentsOf: directory.appendingPathComponent("\(name).icns")) {
-                return icon
-            }
-            let catalogs = (try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: .skipsHiddenFiles
-            )) ?? []
-            for catalog in catalogs where catalog.pathExtension == "xcassets" {
-                if let icon = catalogIcon(in: catalog.appendingPathComponent("AppIcon.appiconset", isDirectory: true)) {
-                    return icon
-                }
-            }
+    static func image(for repository: URL) async -> NSImage? {
+        let owner = repository.deletingLastPathComponent().lastPathComponent.lowercased()
+        if let request = requests[owner] {
+            return await request.value
         }
 
-        let buildDirectories = [".build", "build", ".build/xcode/Build/Products/Debug", ".build/xcode/Build/Products/Release"]
-        for directory in [root] + buildDirectories.map({ root.appending(path: $0, directoryHint: .isDirectory) }) {
-            let app = directory.appendingPathComponent("\(name).app", isDirectory: true)
-            if let info = Bundle(url: app)?.infoDictionary,
-               info["CFBundleIconFile"] != nil || info["CFBundleIconName"] != nil {
-                return NSWorkspace.shared.icon(forFile: app.path)
-            }
+        // GitHub 的账号头像地址也适用于组织，64 像素可覆盖 Retina 项目标题。
+        guard let url = URL(string: "https://github.com/\(owner).png?size=64") else { return nil }
+        let request = Task { () -> NSImage? in
+            guard let (data, response) = try? await URLSession.shared.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return NSImage(data: data)
         }
-        return nil
-    }
-
-    private struct IconManifest: Decodable {
-        struct Entry: Decodable {
-            let filename: String?
-            let size: String?
-            let scale: String?
-            let idiom: String?
-        }
-
-        let images: [Entry]
-    }
-
-    /// 64 像素可同时覆盖 Retina 侧栏和项目标题，避免放大 16 点的小图。
-    private static func catalogIcon(in directory: URL) -> NSImage? {
-        let manifestURL = directory.appendingPathComponent("Contents.json")
-        guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(IconManifest.self, from: data) else { return nil }
-
-        let entries = manifest.images.filter { $0.idiom == "mac" || $0.idiom == "universal" }
-        let preferred = entries.filter { $0.size == "32x32" && $0.scale == "2x" }
-        return (preferred + entries).lazy.compactMap {
-            $0.filename.flatMap { NSImage(contentsOf: directory.appendingPathComponent($0)) }
-        }.first
+        requests[owner] = request
+        let image = await request.value
+        if image == nil { requests[owner] = nil }
+        return image
     }
 }
