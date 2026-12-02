@@ -36,6 +36,7 @@ final class MakeBarModel {
     private(set) var projects: [MakeProject]
     private(set) var selection: Selection?
     private(set) var loadError: String?
+    let runSounds: RunSounds
     /// 弹层与固定窗口共享折叠状态，切换窗口时保留正在浏览的树枝。
     var collapsedDirectories: Set<MakeProjectNode.ID> = []
 
@@ -50,6 +51,7 @@ final class MakeBarModel {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        runSounds = RunSounds(defaults: defaults)
         isLogExpanded = defaults.bool(forKey: Self.logExpandedKey)
         prefersDarkAppearance = defaults.object(forKey: Self.darkAppearanceKey) as? Bool
         let savedProjects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map {
@@ -377,12 +379,19 @@ final class MakeBarModel {
 
         let projectID = entry.project.id
         let run = MakeRun(target: entry.target) { [weak self] in
-            guard let self, self.pendingRemoval.contains(projectID) else { return }
-            self.updateProjects()
+            guard let self else { return }
+            // 运行记录先写入索引，启动同步失败时也能从这里读取最终状态。
+            switch self.recentRun(for: entry)?.phase {
+            case .succeeded?: self.runSounds.playIfEnabled(.succeeded)
+            case .failed?: self.runSounds.playIfEnabled(.failed)
+            default: break
+            }
+            if self.pendingRemoval.contains(projectID) { self.updateProjects() }
         }
         recentRuns[entry.project.id, default: [:]][entry.target.name] = run
         selectTarget(entry)
         run.start(in: entry.project)
+        if run.phase == .running { runSounds.playIfEnabled(.started) }
     }
 
     func stop(_ entry: ProjectTarget) {
@@ -391,6 +400,7 @@ final class MakeBarModel {
     }
 
     func stopAll() {
+        runSounds.stopPlayback()
         for runs in recentRuns.values {
             for run in runs.values {
                 run.stop()

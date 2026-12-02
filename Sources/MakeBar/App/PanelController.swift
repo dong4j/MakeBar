@@ -8,6 +8,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
     private var pinnedPanel: NSPanel?
+    private var settingsWindow: NSWindow?
 
     init(model: MakeBarModel) {
         self.model = model
@@ -94,6 +95,24 @@ final class PanelController: NSObject, NSWindowDelegate {
         pinnedPanel = nil
     }
 
+    /// 两个面板都打开同一个设置窗口，保持应用偏好与当前面板的外观一致。
+    private func showSettings() {
+        if settingsWindow == nil {
+            let content = NSHostingController(rootView: RunSoundSettings(sounds: model.runSounds))
+            let window = NSWindow(contentViewController: content)
+            window.title = "MakeBar 设置"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.level = .floating
+            window.appearance = preferredAppearance
+            window.center()
+            settingsWindow = window
+        }
+        popover.performClose(nil)
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
     /// 在原生拖拽时约束尺寸，给项目列表和当前日志区保留可用空间。
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let minimum = sender.frameRect(
@@ -114,6 +133,7 @@ final class PanelController: NSObject, NSWindowDelegate {
                 onTogglePin: { [weak self] in self?.togglePin() },
                 onSetDarkAppearance: { [weak self] prefersDark in self?.setDarkAppearance(prefersDark) },
                 onToggleLog: { [weak self] in self?.toggleLog(isPinned: isPinned) },
+                onShowSettings: { [weak self] in self?.showSettings() },
                 onLogAvailabilityChange: { [weak self] hasProject in
                     self?.updateLogAvailability(hasProject, isPinned: isPinned)
                 }
@@ -133,6 +153,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         let appearance = preferredAppearance
         popover.appearance = appearance
         pinnedPanel?.appearance = appearance
+        settingsWindow?.appearance = appearance
     }
 
     private func toggleLog(isPinned: Bool) {

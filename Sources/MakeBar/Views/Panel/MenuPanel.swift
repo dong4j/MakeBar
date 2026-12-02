@@ -9,6 +9,7 @@ struct MenuPanel: View {
     let onTogglePin: () -> Void
     let onSetDarkAppearance: (Bool) -> Void
     let onToggleLog: () -> Void
+    let onShowSettings: () -> Void
     let onLogAvailabilityChange: (Bool) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -117,6 +118,7 @@ struct MenuPanel: View {
                 Button("移除项目", systemImage: "minus.circle", action: model.removeSelectedProject)
                     .disabled(!model.canRemoveSelectedProject)
                 Divider()
+                Button("设置…", systemImage: "gearshape", action: onShowSettings)
                 Button("退出 MakeBar", systemImage: "power") {
                     NSApp.terminate(nil)
                 }
