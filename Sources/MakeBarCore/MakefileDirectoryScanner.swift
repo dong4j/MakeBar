@@ -1,10 +1,11 @@
 import Foundation
 
-/// 查找可导入的 Makefile 入口。扫描只读取目录和文件元数据。
+/// 查找可导入的 Makefile 入口，仓库内的链接工作树交给各自的监听器扫描。
 public nonisolated enum MakefileDirectoryScanner {
     public struct Result: Sendable {
         public var directories: [URL] = []
         public var makefiles: [URL] = []
+        public var repositories: [GitWorktreeRepository] = []
     }
 
     private static let skippedDirectories: Set<String> = [
@@ -18,8 +19,15 @@ public nonisolated enum MakefileDirectoryScanner {
         var result = Result()
         for url in locations.map(\.standardizedFileURL) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                let makefiles = makefiles(in: url)
-                if !makefiles.isEmpty {
+                let discovery = await GitWorktreeRepository.discover(in: url)
+                let root = url.resolvingSymlinksInPath().path + "/"
+                let nestedCheckouts = discovery?.linkedDirectories.compactMap { directory -> String? in
+                    let path = directory.resolvingSymlinksInPath().path
+                    return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : nil
+                } ?? []
+                let makefiles = makefiles(in: url, excluding: Set(nestedCheckouts))
+                if let repository = discovery?.repository { result.repositories.append(repository) }
+                if discovery != nil || !makefiles.isEmpty {
                     result.directories.append(url)
                     result.makefiles.append(contentsOf: makefiles)
                 }
@@ -35,8 +43,22 @@ public nonisolated enum MakefileDirectoryScanner {
         return name == "makefile" || name == "gnumakefile"
     }
 
+    static func isMakefileName(_ name: String) -> Bool {
+        isStandardName(name) || name.lowercased().hasPrefix("makefile.")
+    }
+
+    static func skipsDirectory(named name: String) -> Bool {
+        name.hasPrefix(".") || skippedDirectories.contains(name.lowercased())
+    }
+
+    /// 已知路径是工作树目录。目录在扫描前被移除时，返回空列表。
+    @concurrent
+    static func scanWorktrees(_ directories: Set<URL>) async -> [URL: [URL]] {
+        Dictionary(uniqueKeysWithValues: directories.map { ($0, makefiles(in: $0)) })
+    }
+
     /// 跳过隐藏目录、依赖、构建产物及包内容，限制扫描在所选源码目录内。
-    private static func makefiles(in directory: URL) -> [URL] {
+    private static func makefiles(in directory: URL, excluding nestedCheckouts: Set<String> = []) -> [URL] {
         let keys: Set<URLResourceKey> = [
             .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isHiddenKey, .isPackageKey,
         ]
@@ -45,13 +67,17 @@ public nonisolated enum MakefileDirectoryScanner {
 
         var files: [URL] = []
         for case let path as String in enumerator {
+            if nestedCheckouts.contains(path) {
+                enumerator.skipDescendants()
+                continue
+            }
             let url = directory.appending(path: path)
             guard let values = try? url.resourceValues(forKeys: keys) else { continue }
-            let name = url.lastPathComponent.lowercased()
-            let skipDirectory = values.isDirectory == true && (values.isPackage == true || skippedDirectories.contains(name))
+            let name = url.lastPathComponent
+            let skipDirectory = values.isDirectory == true && (values.isPackage == true || skipsDirectory(named: name))
             if values.isHidden == true || name.hasPrefix(".") || values.isSymbolicLink == true || skipDirectory {
                 enumerator.skipDescendants()
-            } else if values.isRegularFile == true, isStandardName(name) || name.hasPrefix("makefile.") {
+            } else if values.isRegularFile == true, isMakefileName(name) {
                 files.append(url)
             }
         }

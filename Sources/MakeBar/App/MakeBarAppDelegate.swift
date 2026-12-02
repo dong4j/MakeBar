@@ -8,6 +8,7 @@ final class MakeBarAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         panelController = PanelController(model: model)
+        model.startWorktreeMonitoring()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

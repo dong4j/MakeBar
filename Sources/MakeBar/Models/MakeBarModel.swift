@@ -13,24 +13,31 @@ final class MakeBarModel {
 
     private static let projectsKey = "makefilePaths"
     private static let directoriesKey = "importedDirectoryPaths"
+    private static let hiddenWorktreeFilesKey = "hiddenWorktreeMakefilePaths"
     private static let selectedProjectKey = "selectedMakefilePath"
     private static let starredTargetsKey = "starredTargets"
     private static let logExpandedKey = "logPanelExpanded"
     private static let darkAppearanceKey = "prefersDarkAppearance"
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var worktreeMonitors: [URL: GitWorktreeMonitor] = [:]
+    @ObservationIgnored private var restoringProjectID: String?
     private var recentRuns: [String: [String: MakeRun]] = [:]
     private var selectedTargets: [String: String] = [:]
     private var selectedStarredTarget: ProjectTarget.ID?
     private var parsedTargets: [String: [MakeTarget]] = [:]
     private var starredTargetNames: [String: [String]]
     private var importedDirectories: [URL]
+    private var importedProjects: [MakeProject]
+    private var worktreeMakefiles: [URL: [URL: [URL]]] = [:]
+    private var hiddenWorktreeFiles: Set<String>
+    private var pendingRemoval: Set<String> = []
 
     private(set) var projects: [MakeProject]
     private(set) var selection: Selection?
     private(set) var loadError: String?
     /// 弹层与固定窗口共享折叠状态，切换窗口时保留正在浏览的树枝。
-    var collapsedDirectories: Set<URL> = []
+    var collapsedDirectories: Set<MakeProjectNode.ID> = []
 
     var isLogExpanded: Bool {
         didSet { defaults.set(isLogExpanded, forKey: Self.logExpandedKey) }
@@ -45,34 +52,46 @@ final class MakeBarModel {
         self.defaults = defaults
         isLogExpanded = defaults.bool(forKey: Self.logExpandedKey)
         prefersDarkAppearance = defaults.object(forKey: Self.darkAppearanceKey) as? Bool
-        projects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map {
+        let savedProjects = (defaults.stringArray(forKey: Self.projectsKey) ?? []).map {
             MakeProject(fileURL: URL(fileURLWithPath: $0))
         }
+        projects = savedProjects
+        importedProjects = savedProjects
         importedDirectories = (defaults.stringArray(forKey: Self.directoriesKey) ?? []).map {
-            URL(fileURLWithPath: $0, isDirectory: true)
+            URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL
         }
+        hiddenWorktreeFiles = Set(defaults.stringArray(forKey: Self.hiddenWorktreeFilesKey) ?? [])
         starredTargetNames = defaults.dictionary(forKey: Self.starredTargetsKey) as? [String: [String]] ?? [:]
-        let previousID = defaults.string(forKey: Self.selectedProjectKey)
-        if let project = projects.first(where: { $0.id == previousID }) ?? projects.first {
-            selectProject(project)
+        restoringProjectID = defaults.string(forKey: Self.selectedProjectKey)
+        if let project = savedProjects.first(where: { $0.id == restoringProjectID }) ?? savedProjects.first {
+            selection = .project(project.id)
+            reloadTargets()
         }
     }
 
     var projectTree: [MakeProjectNode] {
-        MakeProjectNode.tree(projects: projects, directories: importedDirectories)
+        MakeProjectNode.tree(projects: projects, directories: importedDirectories, worktrees: worktreeMakefiles)
     }
+
+    var isMonitoringWorktrees: Bool { !worktreeMakefiles.isEmpty }
 
     var filesPerDirectory: [URL: Int] {
         Dictionary(projects.map { ($0.directoryURL, 1) }, uniquingKeysWith: +)
     }
 
     var starredTargetCount: Int {
-        starredTargetNames.values.reduce(0) { $0 + $1.count }
+        projects.reduce(0) { $0 + (starredTargetNames[$1.id]?.count ?? 0) }
     }
 
-    /// 从侧栏中最外层的导入目录开始显示路径，独立文件沿用本地目录路径。
+    /// 路径提示沿用侧栏层级，独立文件显示本地目录。
     func directoryTrail(for project: MakeProject) -> String {
         let components = project.directoryURL.pathComponents
+        for repository in importedDirectories {
+            if let directory = worktreeMakefiles[repository]?.first(where: { $0.value.contains(project.fileURL) })?.key {
+                let folders = components.dropFirst(directory.pathComponents.count - 1)
+                return ([repository.lastPathComponent, "Worktrees"] + folders).joined(separator: " / ")
+            }
+        }
         let roots = importedDirectories.map(\.pathComponents).filter { components.starts(with: $0) }
         guard let root = roots.min(by: { $0.count < $1.count }) else {
             return (project.directoryURL.path as NSString).abbreviatingWithTildeInPath
@@ -139,33 +158,141 @@ final class MakeBarModel {
     /// 目录和单文件共用项目索引，已有星标和运行记录继续按 Makefile 路径关联。
     func importLocations(_ urls: [URL]) async -> Bool {
         let result = await MakefileDirectoryScanner.scan(urls)
-        guard !result.makefiles.isEmpty else { return false }
+        guard !result.makefiles.isEmpty || !result.repositories.isEmpty else { return false }
 
         var known = Set(importedDirectories.map(\.path))
         importedDirectories.append(contentsOf: result.directories.filter { known.insert($0.path).inserted })
         defaults.set(importedDirectories.map(\.path), forKey: Self.directoriesKey)
         addMakefiles(result.makefiles)
+        for repository in result.repositories { watchWorktrees(of: repository) }
         return true
+    }
+
+    /// 应用启动时恢复监控，菜单栏弹层和固定窗的开关不影响监听。
+    func startWorktreeMonitoring() {
+        Task {
+            for directory in importedDirectories where worktreeMonitors[directory] == nil {
+                if let discovery = await GitWorktreeRepository.discover(in: directory) {
+                    watchWorktrees(of: discovery.repository)
+                }
+            }
+        }
+    }
+
+    private func watchWorktrees(of repository: GitWorktreeRepository) {
+        let directory = repository.directory
+        guard worktreeMonitors[directory] == nil else { return }
+        worktreeMakefiles[directory] = [:]
+        worktreeMonitors[directory] = GitWorktreeMonitor(repository: repository) { [weak self] makefiles, changed in
+            self?.applyWorktrees(makefiles, changed: changed, for: directory)
+        }
+    }
+
+    /// 自动发现的文件随工作树更新，只把原始导入和用户主动隐藏的路径写入偏好。
+    private func applyWorktrees(_ makefiles: [URL: [URL]], changed: Set<URL>, for directory: URL) {
+        let previous = worktreeMakefiles[directory, default: [:]]
+        if previous != makefiles {
+            let removed = Set(previous.values.joined()).subtracting(makefiles.values.joined())
+            if !removed.isEmpty {
+                // 旧版目录导入可能已把工作树文件存进普通项目；文件消失后不再保留失效入口。
+                importedProjects.removeAll {
+                    removed.contains($0.fileURL) && !FileManager.default.fileExists(atPath: $0.id)
+                }
+                defaults.set(importedProjects.map(\.id), forKey: Self.projectsKey)
+            }
+            worktreeMakefiles[directory] = makefiles
+            updateProjects()
+        }
+
+        guard !changed.isEmpty else { return }
+        if selection == .starred {
+            reloadTargets()
+        } else if let file = selectedProject?.fileURL, changed.contains(where: { makefiles[$0]?.contains(file) == true }) {
+            reloadTargets()
+        }
+    }
+
+    func monitoredRepository(for project: MakeProject) -> URL? {
+        importedDirectories.first { directory in
+            worktreeMakefiles[directory]?.values.contains { $0.contains(project.fileURL) } == true
+        }
+    }
+
+    /// 停止自动发现并移除该仓库的工作树分组；手动添加且仍存在的 Makefile 保留。
+    func stopMonitoringWorktrees(in directory: URL) {
+        guard worktreeMonitors[directory] != nil else { return }
+        worktreeMonitors[directory] = nil
+        worktreeMakefiles[directory] = nil
+        importedDirectories.removeAll { $0 == directory }
+        defaults.set(importedDirectories.map(\.path), forKey: Self.directoriesKey)
+        updateProjects()
     }
 
     /// 添加所选路径，重复添加时切换到对应项目。
     func addMakefiles(_ fileURLs: [URL]) {
         let imported = fileURLs.map(MakeProject.init(fileURL:))
-        var known = Set(projects.map(\.id))
-        projects.append(contentsOf: imported.filter { known.insert($0.id).inserted })
-        defaults.set(projects.map(\.id), forKey: Self.projectsKey)
+        var known = Set(importedProjects.map(\.id))
+        importedProjects.append(contentsOf: imported.filter { known.insert($0.id).inserted })
+        hiddenWorktreeFiles.subtract(imported.map(\.id))
+        defaults.set(importedProjects.map(\.id), forKey: Self.projectsKey)
+        defaults.set(hiddenWorktreeFiles.sorted(), forKey: Self.hiddenWorktreeFilesKey)
+        updateProjects()
         if let project = imported.last {
             selectProject(project)
         }
     }
 
+    private func updateProjects() {
+        let discovered = importedDirectories.flatMap { directory -> [MakeProject] in
+            guard let checkouts = worktreeMakefiles[directory] else { return [] }
+            return checkouts.keys.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+                .flatMap { checkouts[$0, default: []] }
+                .filter { !hiddenWorktreeFiles.contains($0.path) }
+                .map(MakeProject.init(fileURL:))
+        }
+        var known: Set<String> = []
+        let available = (importedProjects + discovered).filter { known.insert($0.id).inserted }
+        let removed = projects.filter { !known.contains($0.id) }
+        let running = removed.filter { activeRunCount(in: $0) > 0 }
+        let oldIndex = projects.firstIndex { selection == .project($0.id) }
+
+        // 文件消失时仍要能查看和停止正在运行的任务，退出后再收走它的入口。
+        pendingRemoval = Set(running.map(\.id))
+        for project in removed {
+            parsedTargets[project.id] = nil
+            if !pendingRemoval.contains(project.id) {
+                recentRuns[project.id] = nil
+                selectedTargets[project.id] = nil
+                if selectedStarredTarget?.projectID == project.id { selectedStarredTarget = nil }
+            }
+        }
+
+        let next = available + running
+        if projects.map(\.id) != next.map(\.id) { projects = next }
+        if let restoringProjectID, let project = available.first(where: { $0.id == restoringProjectID }) {
+            selectProject(project)
+        } else if let selectedProject, pendingRemoval.contains(selectedProject.id) {
+            loadError = "这个 Makefile 已从工作树中移除。"
+        } else if selection != .starred, selectedProject == nil {
+            if !projects.isEmpty {
+                selectProject(projects[min(oldIndex ?? 0, projects.count - 1)])
+            } else {
+                selection = nil
+                loadError = nil
+                defaults.removeObject(forKey: Self.selectedProjectKey)
+            }
+        }
+    }
+
     func selectProject(_ project: MakeProject) {
+        restoringProjectID = nil
         selection = .project(project.id)
         defaults.set(project.id, forKey: Self.selectedProjectKey)
         reloadTargets()
     }
 
     func selectStarredTargets() {
+        restoringProjectID = nil
         selection = .starred
         reloadTargets()
     }
@@ -179,6 +306,10 @@ final class MakeBarModel {
             selectedProject.map { [$0] } ?? []
         }
         for project in projectsToReload {
+            if pendingRemoval.contains(project.id) {
+                if selection != .starred { loadError = "这个 Makefile 已从工作树中移除。" }
+                continue
+            }
             do {
                 let text = try String(contentsOf: project.fileURL, encoding: .utf8)
                 parsedTargets[project.id] = MakefileParser.targets(in: text)
@@ -190,25 +321,16 @@ final class MakeBarModel {
     }
 
     func removeSelectedProject() {
-        guard let project = selectedProject, canRemoveSelectedProject,
-              let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
-
-        projects.remove(at: index)
-        recentRuns[project.id] = nil
-        selectedTargets[project.id] = nil
-        parsedTargets[project.id] = nil
-        starredTargetNames[project.id] = nil
-        if selectedStarredTarget?.projectID == project.id { selectedStarredTarget = nil }
-        defaults.set(projects.map(\.id), forKey: Self.projectsKey)
-        defaults.set(starredTargetNames, forKey: Self.starredTargetsKey)
-
-        if projects.isEmpty {
-            selection = nil
-            defaults.removeObject(forKey: Self.selectedProjectKey)
-            loadError = nil
-        } else {
-            selectProject(projects[min(index, projects.count - 1)])
+        guard let project = selectedProject, canRemoveSelectedProject else { return }
+        importedProjects.removeAll { $0.id == project.id }
+        if worktreeMakefiles.values.contains(where: { $0.values.joined().contains(project.fileURL) }) {
+            hiddenWorktreeFiles.insert(project.id)
+            defaults.set(hiddenWorktreeFiles.sorted(), forKey: Self.hiddenWorktreeFilesKey)
         }
+        starredTargetNames[project.id] = nil
+        defaults.set(importedProjects.map(\.id), forKey: Self.projectsKey)
+        defaults.set(starredTargetNames, forKey: Self.starredTargetsKey)
+        updateProjects()
     }
 
     func isStarred(_ entry: ProjectTarget) -> Bool {
@@ -253,7 +375,11 @@ final class MakeBarModel {
     func run(_ entry: ProjectTarget) {
         guard canRun(entry), recentRun(for: entry)?.phase.isActive != true else { return }
 
-        let run = MakeRun(target: entry.target)
+        let projectID = entry.project.id
+        let run = MakeRun(target: entry.target) { [weak self] in
+            guard let self, self.pendingRemoval.contains(projectID) else { return }
+            self.updateProjects()
+        }
         recentRuns[entry.project.id, default: [:]][entry.target.name] = run
         selectTarget(entry)
         run.start(in: entry.project)

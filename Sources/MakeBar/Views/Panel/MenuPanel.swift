@@ -33,9 +33,11 @@ struct MenuPanel: View {
                 )
             } else {
                 ContentUnavailableView(
-                    "还没有项目",
-                    systemImage: "doc.text",
-                    description: Text("添加 Makefile 或目录后，就可以在这里运行 target。")
+                    model.isMonitoringWorktrees ? "正在监控工作树" : "还没有项目",
+                    systemImage: model.isMonitoringWorktrees ? "folder" : "doc.text",
+                    description: model.isMonitoringWorktrees
+                        ? Text("工作树中出现 Makefile 后，会自动显示在这里。")
+                        : Text("添加 Makefile 或目录后，就可以在这里运行 target。")
                 )
                 .frame(maxHeight: .infinity)
             }
@@ -108,6 +110,11 @@ struct MenuPanel: View {
             Menu {
                 Button("刷新 Target", systemImage: "arrow.clockwise", action: model.reloadTargets)
                     .disabled(model.selection == nil)
+                if let repository = model.selectedProject.flatMap(model.monitoredRepository) {
+                    Button("停止监控工作树", systemImage: "eye.slash") {
+                        model.stopMonitoringWorktrees(in: repository)
+                    }
+                }
                 Button("移除项目", systemImage: "minus.circle", action: model.removeSelectedProject)
                     .disabled(!model.canRemoveSelectedProject)
                 Divider()

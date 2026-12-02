@@ -1,18 +1,21 @@
 import Foundation
 
-/// 从导入目录和已保存的 Makefile 构造侧栏层级，Makefile 路径仍是项目标识。
+/// 从导入目录和 Git 工作树构造侧栏层级，Makefile 路径仍是项目标识。
 public nonisolated enum MakeProjectNode: Identifiable, Sendable {
     public enum ID: Hashable, Sendable {
         case directory(String)
+        case worktrees(String)
         case project(String)
     }
 
     case directory(URL, [MakeProjectNode])
+    case worktrees(URL, [MakeProjectNode])
     case project(MakeProject)
 
     public var id: ID {
         switch self {
         case let .directory(url, _): .directory(url.path)
+        case let .worktrees(url, _): .worktrees(url.path)
         case let .project(project): .project(project.id)
         }
     }
@@ -24,13 +27,15 @@ public nonisolated enum MakeProjectNode: Identifiable, Sendable {
         public var id: ID { node.id }
     }
 
-    public static func visibleRows(in nodes: [Self], collapsed: Set<URL>) -> [Row] {
+    public static func visibleRows(in nodes: [Self], collapsed: Set<ID>) -> [Row] {
         var rows: [Row] = []
         func visit(_ siblings: [Self], depth: Int) {
             for node in siblings {
                 rows.append(Row(node: node, depth: depth))
-                if case let .directory(url, children) = node, !collapsed.contains(url) {
-                    visit(children, depth: depth + 1)
+                guard !collapsed.contains(node.id) else { continue }
+                switch node {
+                case let .directory(_, children), let .worktrees(_, children): visit(children, depth: depth + 1)
+                case .project: break
                 }
             }
         }
@@ -39,12 +44,34 @@ public nonisolated enum MakeProjectNode: Identifiable, Sendable {
     }
 
     /// 重叠的导入目录归到最外层，兼顾子目录层级和跨导入去重。
-    public static func tree(projects: [MakeProject], directories: [URL]) -> [Self] {
+    public static func tree(
+        projects: [MakeProject],
+        directories: [URL],
+        worktrees: [URL: [URL: [URL]]] = [:]
+    ) -> [Self] {
         let roots = directories.sorted { $0.pathComponents.count < $1.pathComponents.count }
+        var ungrouped = Dictionary(projects.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var worktreeGroups: [URL: Self] = [:]
+        for root in directories {
+            guard let checkouts = worktrees[root] else { continue }
+            let nodes = checkouts.keys.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+                .compactMap { directory -> Self? in
+                    // 直接导入和自动发现的同一路径只显示一次，并归入对应工作树。
+                    let entries = checkouts[directory, default: []].compactMap { ungrouped.removeValue(forKey: $0.path) }
+                    guard !entries.isEmpty else { return nil }
+                    if entries.count == 1, let entry = entries.first, entry.directoryURL == directory,
+                       MakefileDirectoryScanner.isStandardName(entry.fileURL.lastPathComponent) {
+                        return .project(entry)
+                    }
+                    return .directory(directory, contents(of: directory, projects: entries))
+                }
+            if !nodes.isEmpty { worktreeGroups[root] = .worktrees(root, nodes) }
+        }
+
         var grouped: [String: [MakeProject]] = [:]
         var standalone: [Self] = []
 
-        for project in projects {
+        for project in projects where ungrouped[project.id] != nil {
             let components = project.directoryURL.pathComponents
             if let root = roots.first(where: { components.starts(with: $0.pathComponents) }) {
                 grouped[root.path, default: []].append(project)
@@ -53,8 +80,10 @@ public nonisolated enum MakeProjectNode: Identifiable, Sendable {
             }
         }
 
-        let folders = directories.compactMap { directory in
-            grouped[directory.path].map { Self.directory(directory, contents(of: directory, projects: $0)) }
+        let folders = directories.compactMap { directory -> Self? in
+            var nodes = contents(of: directory, projects: grouped[directory.path, default: []])
+            if let group = worktreeGroups[directory] { nodes.append(group) }
+            return nodes.isEmpty ? nil : .directory(directory, nodes)
         }
         return folders + standalone
     }

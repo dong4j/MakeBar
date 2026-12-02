@@ -42,9 +42,11 @@ public final class MakeRun {
     @ObservationIgnored private let pipe = Pipe()
     @ObservationIgnored private var outputSource: (any DispatchSourceRead)?
     @ObservationIgnored private var processGroup: pid_t?
+    @ObservationIgnored private let onFinish: (() -> Void)?
 
-    public init(target: MakeTarget) {
+    public init(target: MakeTarget, onFinish: (() -> Void)? = nil) {
         self.target = target
+        self.onFinish = onFinish
     }
 
     public var log: String {
@@ -139,6 +141,7 @@ public final class MakeRun {
         try? pipe.fileHandleForReading.close()
         output.append(contentsOf: "无法启动 make：\(error.localizedDescription)\n".utf8)
         phase = .failed(nil)
+        onFinish?()
     }
 
     /// 每次读取有限的数据，让高频输出的任务与面板操作共用主线程。
@@ -180,5 +183,6 @@ public final class MakeRun {
             }
             phase = .failed(code)
         }
+        onFinish?()
     }
 }

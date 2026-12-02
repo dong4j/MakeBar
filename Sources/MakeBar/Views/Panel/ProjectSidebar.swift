@@ -31,7 +31,12 @@ struct ProjectSidebar: View {
                     ForEach(MakeProjectNode.visibleRows(in: model.projectTree, collapsed: model.collapsedDirectories)) { row in
                         switch row.node {
                         case let .directory(url, _):
-                            directoryRow(url, depth: row.depth)
+                            directoryRow(row.id, title: url.lastPathComponent, location: url, depth: row.depth)
+                        case let .worktrees(url, _):
+                            directoryRow(row.id, title: "Worktrees", location: url, depth: row.depth)
+                                .contextMenu {
+                                    Button("停止监控工作树") { model.stopMonitoringWorktrees(in: url) }
+                                }
                         case let .project(project):
                             let title = project.title(filesInDirectory: counts[project.directoryURL, default: 1])
                             projectRow(project, title: title, depth: row.depth)
@@ -73,11 +78,11 @@ struct ProjectSidebar: View {
     }
 
     /// 缩进也在点击区域内，整行共同控制目录的展开状态。
-    private func directoryRow(_ url: URL, depth: Int) -> some View {
-        let collapsed = model.collapsedDirectories.contains(url)
+    private func directoryRow(_ id: MakeProjectNode.ID, title: String, location: URL, depth: Int) -> some View {
+        let collapsed = model.collapsedDirectories.contains(id)
         return Button {
             withAnimation(animation) {
-                if collapsed { model.collapsedDirectories.remove(url) } else { model.collapsedDirectories.insert(url) }
+                if collapsed { model.collapsedDirectories.remove(id) } else { model.collapsedDirectories.insert(id) }
             }
         } label: {
             HStack(spacing: 4) {
@@ -88,7 +93,7 @@ struct ProjectSidebar: View {
                 Image(systemName: "folder")
                     .resizable().scaledToFit()
                     .frame(width: iconSize, height: iconSize)
-                Text(verbatim: url.lastPathComponent)
+                Text(verbatim: title)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
                     .padding(.leading, 2)
@@ -99,9 +104,9 @@ struct ProjectSidebar: View {
             .contentShape(Rectangle())
         }
         .background { guides(depth) }
-        .accessibilityLabel(Text(verbatim: url.lastPathComponent))
+        .accessibilityLabel(Text(verbatim: title))
         .accessibilityValue(collapsed ? "已收起" : "已展开")
-        .help((url.path as NSString).abbreviatingWithTildeInPath)
+        .help((location.path as NSString).abbreviatingWithTildeInPath)
     }
 
     /// 选择和 Finder 定位各有独立的点击区域，运行数跟随所属项目。
