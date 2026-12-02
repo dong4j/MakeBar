@@ -19,9 +19,10 @@ struct MakeProjectIcon: View {
                     .resizable()
                     .scaledToFit()
                     .padding(1)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 3))
+                    .background(.white, in: Circle())
             }
         }
+        .clipShape(Circle())
         .accessibilityHidden(true)
         .task(id: project.directoryURL) {
             let directory = project.directoryURL
