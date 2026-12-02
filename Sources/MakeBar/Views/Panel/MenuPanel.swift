@@ -84,11 +84,10 @@ struct MenuPanel: View {
             Label {
                 Text("MakeBar").font(.title3.weight(.bold))
             } icon: {
-                Text(verbatim: "M")
-                    .font(.system(size: 14, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .scaledToFit()
                     .frame(width: 22, height: 22)
-                    .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 5))
             }
             .accessibilityAddTraits(.isHeader)
             if !isPinned {
