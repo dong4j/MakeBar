@@ -25,6 +25,7 @@ MakeBar is a native macOS menu bar app for running Makefile targets across proje
 - **GitHub identification.** Projects with a GitHub `origin` show the repository owner’s avatar when available. MakeBar uses the GNU Make icon as a fallback. The pinned window also links to the GitHub repository in the project header.
 - **Target search and stars.** Cards show targets and their `##` descriptions. Press `⌘F` to search names and descriptions, or filter for starred or running targets in the menu bar panel. The **Starred** view keeps favorites from every project across relaunches.
 - **Concurrent runs and live logs.** Start and stop targets independently across projects. The log area starts collapsed and remembers your choice. Expand it to see stdout and stderr for the selected target, copy the output, or follow new lines. MakeBar keeps the most recent run per target for the current session and retains up to 256 KiB of its latest output.
+- **Optional task sounds.** Open **… → Settings → Task sounds** (设置… → 运行音效) to preview and independently enable sounds for starting, succeeding, or failing. All three start off, and manually stopping a target plays no sound.
 - **Pinned window and appearance.** Pin the panel as a resizable floating window with an adjustable sidebar and a project overview. Runs continue when you close the panel or unpin it. MakeBar follows the system appearance until you choose light or dark in the toolbar.
 
 ## Quick start
