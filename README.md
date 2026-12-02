@@ -18,6 +18,7 @@ MakeBar started as a small answer to that friction: click the menu bar icon, cho
 
 - Add Makefiles individually or import a directory tree. Dependency and build folders are skipped, and imported projects survive relaunches.
 - Import a Git repository's main checkout as a directory to follow its linked worktrees. MakeBar updates the **Worktrees** group as checkouts and their Makefiles change, even with the panel closed. Use the group's context menu or project options to stop monitoring.
+- Projects with a GitHub `origin` display the repository owner's avatar when available. Otherwise, MakeBar shows the GNU Make icon.
 - Read targets and their `##` descriptions as cards. Press `⌘F` to search, or use the menu bar panel’s filter to see starred or running targets.
 - Star frequently used targets and access them across projects after relaunching.
 - Run targets concurrently and keep each project's target state separate.
